@@ -25,6 +25,7 @@
     <Content Include="Assets\app.ico" CopyToOutputDirectory="Always" />
     <Content Include="..\artifacts\pro-supporter-badge\restored-runtime-baseline\supporter-badge-back-slot-v2.glb" Link="Assets\Models\supporter-badge-final.glb" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Xiaolai-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Kalam-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -36,8 +37,18 @@
     <Resource Include="Assets\pro-support-badge-dark.png" />
     <Resource Include="Assets\pro-support-badge-dark.svg" />
     <Resource Include="Assets\Xiaolai-Regular.ttf" />
+    <Resource Include="Assets\Kalam-Light.ttf" />
+    <Resource Include="Assets\SongEffects\lover-album-mark.png" />
     <EmbeddedResource Include="Assets\SongEffects\catalog.json" />
     <EmbeddedResource Include="Assets\SongEffects\*.svg" />
+    <EmbeddedResource Include="Assets\SongEffects\vogue-projection.json" />
+    <EmbeddedResource Include="Assets\SongEffects\vogue-editorial.png" />
+    <EmbeddedResource Include="Assets\SongEffects\vogue-editorial-detail.png" />
+    <EmbeddedResource Include="Assets\SongEffects\lover-sky.png" />
+    <EmbeddedResource Include="Assets\SongEffects\lover-cloud-veil.png" />
+    <Resource Include="Fullscreen\GlassShader\GlassSurface.ps" />
+    <Content Include="Fullscreen\GlassShader\LICENSE" Link="ThirdParty\LiquidGlassEngineering\LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Fullscreen\GlassShader\NOTICE.md" Link="ThirdParty\LiquidGlassEngineering\NOTICE.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

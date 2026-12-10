@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -64,7 +64,6 @@ namespace LyricHover.App
         private Func<OverlayPlacementSettings, OverlayPlacementSettings> pendingAutoApplySettingsApplier;
         private bool powerSavingModePending;
         private readonly Dictionary<UIElement, Effect> suppressedVisualEffects = new Dictionary<UIElement, Effect>();
-        private readonly Dictionary<CheckBox, FrameworkElement> initializedSwitchKnobs = new Dictionary<CheckBox, FrameworkElement>();
         private readonly Dictionary<ComboBox, FontDropdownWheelBinding> fontDropdownWheelBindings = new Dictionary<ComboBox, FontDropdownWheelBinding>();
         private bool layoutEditingActive;
         private bool suppressLayoutSelectionChanged;
@@ -274,6 +273,7 @@ namespace LyricHover.App
             InitializeLyricsSourcePriority(settings);
             acceptedCacheLimitMegabytes = settings.CacheLimitMegabytes;
             InitializeIslandAppearanceControls(settings);
+            PowerSavingModeCheckBox.IsChecked = settings.EnablePowerSavingMode;
             selectedThemePreference = settings.SettingsTheme;
             SetThemeRadioButton(selectedThemePreference);
             ApplySettingsTheme();
@@ -291,7 +291,6 @@ namespace LyricHover.App
             DockMultiLineRadioButton.IsChecked = settings.LyricDockUseMultiLineDisplay;
             DockShowTranslationCheckBox.IsChecked = settings.LyricDockShowTranslation;
             DockWordTrackingCheckBox.IsChecked = settings.LyricDockWordTrackingEnabled;
-            PowerSavingModeCheckBox.IsChecked = settings.EnablePowerSavingMode;
             ScreenComboBox.SelectedValue = string.IsNullOrWhiteSpace(settings.ScreenName)
                 ? this.screens.FirstOrDefault()?.Name
                 : settings.ScreenName;
@@ -320,6 +319,7 @@ namespace LyricHover.App
             UpdateDockTranslationLineModeLock();
             UpdateSettingValueLabels();
             ApplyProEntitlementState(verifiedProEntitlementKind);
+            InitializeSidebarNavigation();
             LyricsSectionButton.IsChecked = true;
             ShowSection("Lyrics");
             dirtyStateTracker = new SettingsDirtyStateTracker<OverlayPlacementSettings>(
@@ -333,15 +333,17 @@ namespace LyricHover.App
             {
                 SubscribeToSystemThemeChanges();
                 ApplySettingsTheme();
+                UpdateSidebarSelectionCapsule(false);
                 UiLanguageService.ApplyTo(this);
                 ScheduleLocalizedVisualRefresh();
                 InitializeSwitchKnobAnimations();
+                InitializeSegmentDragging();
                 SynchronizeInitialIslandEnabledState();
                 Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
                 {
                     foreach (var checkBox in GetAnimatedSwitches())
                     {
-                        SyncSwitchVisualState(checkBox, animate: false);
+                        switchInteraction?.SyncSwitchVisualState(checkBox, animate: false);
                     }
                 }));
                 UpdateSegmentSelectionPositions(false);
@@ -417,6 +419,12 @@ namespace LyricHover.App
             var source = PresentationSource.FromVisual(this) as HwndSource;
             if (source == null || source.Handle == IntPtr.Zero)
             {
+                return false;
+            }
+
+            if (AllowsTransparency)
+            {
+                source.CompositionTarget.BackgroundColor = Colors.Transparent;
                 return false;
             }
 
@@ -709,6 +717,12 @@ namespace LyricHover.App
 
         private void PlacementSettingsWindow_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.Escape && sidebarDragging)
+            {
+                CompleteSidebarDrag(false);
+                e.Handled = true;
+                return;
+            }
             if (IsProTestCodeCaptureActive())
             {
                 var key = e.Key == Key.ImeProcessed ? e.ImeProcessedKey : e.Key;
@@ -981,7 +995,6 @@ namespace LyricHover.App
 
             MouseWheelEventHandler handler = (wheelSender, wheelArgs) =>
             {
-                scrollViewer.UpdateLayout();
                 var notches = Math.Abs(wheelArgs.Delta) / 120.0;
                 var amountPerNotch = scrollViewer.CanContentScroll ? 3.0 : 42.0;
                 var offset = scrollViewer.VerticalOffset - Math.Sign(wheelArgs.Delta) * amountPerNotch * notches;
@@ -1371,7 +1384,7 @@ namespace LyricHover.App
             }
 
             IslandEnabledSwitch.IsChecked = workingSettings.IslandEnabled;
-            SyncSwitchVisualState(IslandEnabledSwitch, animate: false);
+            switchInteraction?.SyncSwitchVisualState(IslandEnabledSwitch, animate: false);
         }
 
         private void SettingsToggle_Changed(object sender, RoutedEventArgs e)
@@ -2170,99 +2183,17 @@ namespace LyricHover.App
                 LyricDockEnabledCheckBox,
                 DockShowTranslationCheckBox,
                 DockWordTrackingCheckBox,
+                PassThroughOnHoverCheckBox,
                 AutoSelectPlayerToggle
             };
         }
 
+        private SettingsSwitchInteraction switchInteraction;
+
         private void InitializeSwitchKnobAnimations()
         {
-            foreach (var checkBox in GetAnimatedSwitches())
-            {
-                if (checkBox == null)
-                {
-                    continue;
-                }
-
-                checkBox.Checked += SwitchKnobAnimationChanged;
-                checkBox.Unchecked += SwitchKnobAnimationChanged;
-                SyncSwitchVisualState(checkBox, animate: false);
-            }
-        }
-
-        private void SwitchKnobAnimationChanged(object sender, RoutedEventArgs e)
-        {
-            if (sender is CheckBox checkBox)
-            {
-                SyncSwitchVisualState(checkBox, animate: true);
-            }
-        }
-
-        private void SyncSwitchVisualState(CheckBox checkBox, bool animate)
-        {
-            if (checkBox == null)
-            {
-                return;
-            }
-
-            if (!checkBox.IsLoaded)
-            {
-                checkBox.ApplyTemplate();
-            }
-
-            var template = checkBox.Template;
-            if (template == null)
-            {
-                return;
-            }
-
-            var isChecked = checkBox.IsChecked == true;
-            var allowAnimation = animate && CanAnimateSettingsVisuals;
-            var duration = TimeSpan.FromMilliseconds(160);
-
-            var knob = template.FindName("SwitchKnob", checkBox) as FrameworkElement;
-            if (knob != null)
-            {
-                var transform = knob.RenderTransform as TranslateTransform;
-                if (!initializedSwitchKnobs.TryGetValue(checkBox, out var initializedKnob) ||
-                    !ReferenceEquals(initializedKnob, knob) ||
-                    transform == null ||
-                    transform.IsFrozen ||
-                    transform.IsSealed)
-                {
-                    // Materialize the template trigger's current position as a local
-                    // transform. This preserves the correct first frame, then lets the
-                    // cancellable code animation own subsequent transitions.
-                    var initialX = transform == null ? (isChecked ? 18.0 : 0.0) : transform.X;
-                    transform = new TranslateTransform(initialX, 0.0);
-                    knob.RenderTransform = transform;
-                    initializedSwitchKnobs[checkBox] = knob;
-                }
-
-                // Keep the knob anchored on the left and animate only its translation.
-                // Initial synchronization applies the final value immediately; user
-                // changes animate from the current rendered position without delaying
-                // the IsChecked-driven track color.
-                knob.HorizontalAlignment = HorizontalAlignment.Left;
-                var targetX = isChecked ? 18.0 : 0.0;
-                var currentX = transform.X;
-                transform.BeginAnimation(TranslateTransform.XProperty, null);
-                if (allowAnimation)
-                {
-                    // Clearing a WPF animation clock restores the base value. Preserve
-                    // its currently rendered coordinate first so an off transition starts
-                    // on the right instead of jumping straight to the left.
-                    transform.X = currentX;
-                    transform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(targetX, duration)
-                    {
-                        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-                    });
-                }
-                else
-                {
-                    transform.X = targetX;
-                }
-            }
-
+            switchInteraction = new SettingsSwitchInteraction(checkBox => CanAnimateSettingControls);
+            switchInteraction.Attach(GetAnimatedSwitches());
         }
 
         private static string NormalizePlayerSelection(string value)
@@ -2681,6 +2612,87 @@ namespace LyricHover.App
             UpdateThemeSelection(animated);
         }
 
+        private void InitializeSegmentDragging()
+        {
+            EnableSegmentDragging(ThemeToggleRoot, ThemeSelectionThumb, ThemeSelectionTransform, 188d / 3,
+                LightThemeRadioButton, DarkThemeRadioButton, SystemThemeRadioButton);
+            EnableSegmentDragging(LineModeSegmentRoot, LineModeSelectionThumb, LineModeSelectionTransform, 92,
+                SingleLineRadioButton, MultiLineRadioButton);
+            EnableSegmentDragging(TopCornerModeSegmentRoot, TopCornerModeSelectionThumb, TopCornerModeSelectionTransform, 92,
+                ConcaveTopCornersRadioButton, ConvexTopCornersRadioButton);
+            EnableSegmentDragging(DockAlignmentSegmentRoot, DockAlignmentSelectionThumb, DockAlignmentSelectionTransform, 92,
+                DockAlignmentCenterRadioButton, DockAlignmentLeftRadioButton);
+            EnableSegmentDragging(DockLineModeSegmentRoot, DockLineModeSelectionThumb, DockLineModeSelectionTransform, 92,
+                DockSingleLineRadioButton, DockMultiLineRadioButton);
+            EnableSegmentDragging(HoverAvoidanceModeSegmentRoot, HoverAvoidanceModeSelectionThumb, HoverAvoidanceModeSelectionTransform, 112,
+                SoftAuraAvoidanceRadioButton, EdgeRetreatAvoidanceRadioButton);
+        }
+
+        private void EnableSegmentDragging(Border group, SettingsGlassChrome capsule, TranslateTransform thumb,
+            double step, params RadioButton[] options)
+        {
+            capsule.SetSegmentOptions(options);
+            RadioButton initialOption = null;
+            double pointerStart = 0;
+            double thumbStart = 0;
+
+            group.PreviewMouseLeftButtonDown += (sender, args) =>
+            {
+                initialOption = options.FirstOrDefault(option => option.IsChecked == true && option.IsMouseOver);
+                capsule.Lens = initialOption != null ? 1 : 0;
+                pointerStart = args.GetPosition(group).X;
+                thumbStart = thumb.X;
+            };
+            group.PreviewMouseMove += (sender, args) =>
+            {
+                if (initialOption == null || args.LeftButton != MouseButtonState.Pressed) return;
+
+                var distance = args.GetPosition(group).X - pointerStart;
+                if (!group.IsMouseCaptured)
+                {
+                    if (Math.Abs(distance) < SystemParameters.MinimumHorizontalDragDistance || !group.CaptureMouse()) return;
+                    thumb.BeginAnimation(TranslateTransform.XProperty, null);
+                }
+
+                thumb.X = Math.Max(0, Math.Min((options.Length - 1) * step, thumbStart + distance));
+                args.Handled = true;
+            };
+            group.PreviewMouseLeftButtonUp += (sender, args) =>
+            {
+                var original = initialOption;
+                initialOption = null;
+                capsule.Lens = 0;
+                if (original == null || !group.IsMouseCaptured) return;
+
+                var index = (int)Math.Round(thumb.X / step, MidpointRounding.AwayFromZero);
+                var target = options[index];
+                group.ReleaseMouseCapture();
+                args.Handled = true;
+
+                if (target == SingleLineRadioButton && ShowTranslationCheckBox.IsChecked == true)
+                {
+                    ShowTranslationModeToast(TranslationModeToast);
+                    target = original;
+                }
+                if (target == DockSingleLineRadioButton && DockShowTranslationCheckBox.IsChecked == true)
+                {
+                    ShowTranslationModeToast(DockTranslationModeToast);
+                    target = original;
+                }
+
+                if (target.IsEnabled && target != original) target.IsChecked = true;
+                else AnimateSegmentSelection(thumb, Array.IndexOf(options, original) * step, true);
+            };
+            group.LostMouseCapture += (sender, args) =>
+            {
+                if (!ReferenceEquals(args.OriginalSource, group) || initialOption == null) return;
+                var original = initialOption;
+                initialOption = null;
+                capsule.Lens = 0;
+                AnimateSegmentSelection(thumb, Array.IndexOf(options, original) * step, true);
+            };
+        }
+
         private void UpdateLineModeSelection(bool animated)
         {
             if (LineModeSelectionTransform == null || MultiLineRadioButton == null)
@@ -2740,18 +2752,18 @@ namespace LyricHover.App
         {
             var current = transform.X;
             transform.BeginAnimation(TranslateTransform.XProperty, null);
-            transform.X = target;
-            if (!animated || !CanAnimateSettingsVisuals || !IsLoaded || Math.Abs(current - target) < 0.5)
+            if (!animated || !CanAnimateSettingControls || !IsLoaded || Math.Abs(current - target) < 0.5)
             {
+                transform.X = target;
                 return;
             }
 
+            transform.X = current;
             transform.BeginAnimation(
                 TranslateTransform.XProperty,
                 new DoubleAnimation(current, target, TimeSpan.FromMilliseconds(220))
                 {
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-                    FillBehavior = FillBehavior.Stop
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                 });
         }
 
@@ -2889,8 +2901,248 @@ namespace LyricHover.App
         {
             var button = sender as RadioButton;
             var section = button?.Tag as string ?? "Lyrics";
+            sidebarSelectedButton = button;
+            UpdateSidebarSelectionCapsule(true);
             ShowSection(section);
             tutorialSectionChanged?.Invoke(section);
+        }
+
+        private RadioButton sidebarSelectedButton;
+        private RadioButton[] sidebarDragItems;
+        private RadioButton sidebarPointerButton;
+        private bool sidebarDragging;
+        private double sidebarPointerStart;
+        private double sidebarCapsuleStart;
+        private int sidebarMotionVersion;
+
+        private void InitializeSidebarNavigation()
+        {
+            sidebarDragItems = SidebarSectionItems.Children.OfType<RadioButton>().ToArray();
+            SidebarSelectionCapsule.SetSidebarOptions(sidebarDragItems.Cast<ContentControl>().Append(SupportSectionButton).ToArray());
+            SidebarSelectionTranslation.Changed += (sender, args) => SidebarSelectionCapsule.InvalidateVisual();
+            SidebarSelectionScale.Changed += (sender, args) => SidebarSelectionCapsule.InvalidateVisual();
+        }
+
+        private void SidebarNavigation_PointerDown(object sender, MouseButtonEventArgs e)
+        {
+            sidebarPointerButton = null;
+            for (var source = e.OriginalSource as DependencyObject; source != null && source != SidebarNavigationHost;
+                source = GetVisualOrLogicalParent(source))
+            {
+                if (source is RadioButton button && sidebarDragItems.Contains(button))
+                {
+                    sidebarPointerButton = button;
+                    sidebarPointerStart = e.GetPosition(SidebarNavigationHost).Y;
+                    break;
+                }
+            }
+        }
+
+        private void SidebarNavigation_PointerMove(object sender, MouseEventArgs e)
+        {
+            if (sidebarPointerButton == null || e.LeftButton != MouseButtonState.Pressed) return;
+            var delta = e.GetPosition(SidebarNavigationHost).Y - sidebarPointerStart;
+            if (!sidebarDragging)
+            {
+                if (Math.Abs(delta) < SystemParameters.MinimumVerticalDragDistance || !SidebarNavigationHost.CaptureMouse()) return;
+                BeginSidebarDrag(sidebarPointerButton);
+            }
+            MoveSidebarDrag(delta);
+            e.Handled = true;
+        }
+
+        private void BeginSidebarDrag(RadioButton button)
+        {
+            sidebarDragging = true;
+            var origin = button.TranslatePoint(new Point(), SidebarNavigationHost);
+            sidebarCapsuleStart = origin.Y;
+            ResetSidebarCapsuleMotion(origin.Y);
+            SidebarSelectionCapsule.Width = button.ActualWidth;
+            SidebarSelectionCapsule.Height = button.ActualHeight;
+            Canvas.SetLeft(SidebarSelectionCapsule, origin.X);
+            SidebarSelectionCapsule.Visibility = Visibility.Visible;
+            SidebarSelectionCapsule.Lens = 1;
+        }
+
+        private void MoveSidebarDrag(double delta)
+        {
+            var first = sidebarDragItems[0].TranslatePoint(new Point(), SidebarNavigationHost).Y;
+            var last = sidebarDragItems[sidebarDragItems.Length - 1].TranslatePoint(new Point(), SidebarNavigationHost).Y;
+            SidebarSelectionTranslation.Y = Math.Clamp(sidebarCapsuleStart + delta, first, last);
+        }
+
+        private void SidebarNavigation_PointerUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!sidebarDragging)
+            {
+                sidebarPointerButton = null;
+                return;
+            }
+            e.Handled = true;
+            CompleteSidebarDrag(true);
+        }
+
+        private void SidebarNavigation_CaptureLost(object sender, MouseEventArgs e)
+        {
+            if (ReferenceEquals(e.OriginalSource, SidebarNavigationHost) && sidebarDragging)
+                CompleteSidebarDrag(false);
+        }
+
+        private void CompleteSidebarDrag(bool select)
+        {
+            var nearest = select ? FindSidebarDragTarget() : null;
+            sidebarDragging = false;
+            sidebarPointerButton = null;
+            SidebarSelectionCapsule.Lens = 0;
+            if (SidebarNavigationHost.IsMouseCaptured) SidebarNavigationHost.ReleaseMouseCapture();
+
+            if (nearest != null && nearest.IsChecked != true)
+                nearest.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+            else
+                UpdateSidebarSelectionCapsule(true);
+            nearest?.Focus();
+        }
+
+        private RadioButton FindSidebarDragTarget()
+        {
+            var center = SidebarSelectionTranslation.Y + SidebarSelectionCapsule.Height / 2;
+            return sidebarDragItems.OrderBy(button => Math.Abs(
+                button.TranslatePoint(new Point(0, button.ActualHeight / 2), SidebarNavigationHost).Y - center)).First();
+        }
+
+        private void SidebarNavigationHost_SizeChanged(object sender, SizeChangedEventArgs e) =>
+            UpdateSidebarSelectionCapsule(false);
+
+        private void UpdateSidebarSelectionCapsule(bool animate)
+        {
+            if (sidebarDragging || SidebarSelectionCapsule == null || SidebarSelectionTranslation == null || SidebarSelectionScale == null ||
+                SidebarArrivalHighlight == null)
+            {
+                return;
+            }
+
+            var button = sidebarSelectedButton;
+            Panel.SetZIndex(SidebarCapsuleLayer, SettingsGlass.GetEnabled(RootChrome) && SettingsGlassEffect.IsSupported ? 2 : 0);
+            if (!SettingsGlass.GetEnabled(RootChrome) || button == null || button.ActualWidth <= 0 ||
+                button.ActualHeight <= 0 || SidebarNavigationHost == null)
+            {
+                ResetSidebarCapsuleMotion(SidebarSelectionTranslation.Y);
+                SidebarSelectionCapsule.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            var position = button.TranslatePoint(new Point(), SidebarNavigationHost);
+            var alreadyVisible = SidebarSelectionCapsule.Visibility == Visibility.Visible;
+            var canAnimate = alreadyVisible && SettingsGlass.GetMotion(RootChrome);
+            if (!animate && canAnimate &&
+                (double)SidebarSelectionTranslation.GetAnimationBaseValue(TranslateTransform.YProperty) == position.Y &&
+                Canvas.GetLeft(SidebarSelectionCapsule) == position.X && SidebarSelectionCapsule.Width == button.ActualWidth &&
+                SidebarSelectionCapsule.Height == button.ActualHeight)
+            {
+                return;
+            }
+
+            var previousY = SidebarSelectionTranslation.Y;
+            var previousScaleX = SidebarSelectionScale.ScaleX;
+            var previousScaleY = SidebarSelectionScale.ScaleY;
+            var previousOpacity = SidebarSelectionCapsule.Opacity;
+            SidebarSelectionCapsule.Width = button.ActualWidth;
+            SidebarSelectionCapsule.Height = button.ActualHeight;
+            Canvas.SetLeft(SidebarSelectionCapsule, position.X);
+            SidebarSelectionCapsule.Visibility = Visibility.Visible;
+            ResetSidebarCapsuleMotion(position.Y);
+            if (!animate || !canAnimate || Math.Abs(previousY - position.Y) <= 0.25)
+            {
+                return;
+            }
+
+            var supportY = SupportSectionButton.TranslatePoint(new Point(), SidebarNavigationHost).Y;
+            var wasAtSupport = Math.Abs(previousY - supportY) <= 0.25;
+            var version = sidebarMotionVersion;
+            if (wasAtSupport != ReferenceEquals(button, SupportSectionButton))
+            {
+                var switchPositionAt = TimeSpan.FromMilliseconds(120);
+                var settleAt = TimeSpan.FromMilliseconds(300);
+                HoldSidebarHoverUntilArrival(button, position, 155, settleAt);
+                var jump = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+                jump.KeyFrames.Add(new DiscreteDoubleKeyFrame(previousY, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+                jump.KeyFrames.Add(new DiscreteDoubleKeyFrame(position.Y, KeyTime.FromTimeSpan(switchPositionAt)));
+                SidebarSelectionTranslation.BeginAnimation(TranslateTransform.YProperty, jump);
+                SidebarSelectionScale.BeginAnimation(ScaleTransform.ScaleXProperty,
+                    CreateSidebarCapsuleReveal(previousScaleX, 0.28, switchPositionAt, settleAt));
+                SidebarSelectionScale.BeginAnimation(ScaleTransform.ScaleYProperty,
+                    CreateSidebarCapsuleReveal(previousScaleY, 0.64, switchPositionAt, settleAt));
+                var fade = CreateSidebarCapsuleReveal(previousOpacity, 0, switchPositionAt, settleAt);
+                fade.Completed += (sender, args) => FinishSidebarCapsuleMotion(version, position.Y);
+                SidebarSelectionCapsule.BeginAnimation(OpacityProperty, fade);
+                return;
+            }
+
+            var slideDuration = TimeSpan.FromMilliseconds(245);
+            HoldSidebarHoverUntilArrival(button, position, 105, slideDuration);
+            var slide = new DoubleAnimation(previousY, position.Y, slideDuration)
+            {
+                FillBehavior = FillBehavior.Stop,
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            slide.Completed += (sender, args) => FinishSidebarCapsuleMotion(version, position.Y);
+            SidebarSelectionTranslation.BeginAnimation(TranslateTransform.YProperty, slide);
+        }
+
+        private void FinishSidebarCapsuleMotion(int version, double position)
+        {
+            if (version == sidebarMotionVersion)
+            {
+                ResetSidebarCapsuleMotion(position);
+            }
+        }
+
+        private void ResetSidebarCapsuleMotion(double position)
+        {
+            sidebarMotionVersion++;
+            SidebarSelectionTranslation.BeginAnimation(TranslateTransform.YProperty, null);
+            SidebarSelectionScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            SidebarSelectionScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            SidebarSelectionCapsule.BeginAnimation(OpacityProperty, null);
+            SidebarArrivalHighlight.BeginAnimation(OpacityProperty, null);
+            SidebarArrivalHighlight.Visibility = Visibility.Collapsed;
+            SidebarSelectionTranslation.Y = position;
+            SidebarSelectionScale.ScaleX = 1;
+            SidebarSelectionScale.ScaleY = 1;
+            SidebarSelectionCapsule.Opacity = 1;
+        }
+
+        private void HoldSidebarHoverUntilArrival(RadioButton button, Point position, double fadeStart,
+            TimeSpan settleAt)
+        {
+            if (!button.IsMouseOver)
+            {
+                return;
+            }
+
+            SidebarArrivalHighlight.Width = button.ActualWidth;
+            SidebarArrivalHighlight.Height = button.ActualHeight;
+            Canvas.SetLeft(SidebarArrivalHighlight, position.X);
+            Canvas.SetTop(SidebarArrivalHighlight, position.Y);
+            SidebarArrivalHighlight.Visibility = Visibility.Visible;
+            var fade = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+            fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(0.78, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(0.78, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(fadeStart))));
+            fade.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(settleAt),
+                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            SidebarArrivalHighlight.BeginAnimation(OpacityProperty, fade);
+        }
+
+        private static DoubleAnimationUsingKeyFrames CreateSidebarCapsuleReveal(double start, double collapsed,
+            TimeSpan switchPositionAt, TimeSpan settleAt)
+        {
+            var animation = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+            animation.KeyFrames.Add(new DiscreteDoubleKeyFrame(start, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            animation.KeyFrames.Add(new EasingDoubleKeyFrame(collapsed, KeyTime.FromTimeSpan(switchPositionAt),
+                new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+            animation.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(settleAt),
+                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            return animation;
         }
 
         private void SupportStoreReviewButton_Click(object sender, RoutedEventArgs e)
@@ -3467,6 +3719,9 @@ namespace LyricHover.App
             }
 
             var dark = ResolveDarkSettingsTheme(selectedThemePreference);
+            SettingsGlass.SetDark(RootChrome, dark);
+            SettingsGlass.Configure(RootChrome, IsPowerSavingVisualPreviewActive);
+            UpdateSidebarSelectionCapsule(false);
             systemBackdropApplied = TryApplySettingsBackdrop(dark, IsPowerSavingVisualPreviewActive);
             UpdateThemeResources(dark);
             RootChrome.BorderBrush = Brushes.Transparent;
@@ -3485,13 +3740,15 @@ namespace LyricHover.App
         {
             var animate = IsLoaded && !initializingSettings && CanAnimateSettingsVisuals;
             var transitionVersion = ++themeTransitionVersion;
+            var glass = SettingsGlass.GetEnabled(RootChrome) && SettingsGlassEffect.IsSupported;
+            RootChrome.CornerRadius = glass ? new CornerRadius(12) : (CornerRadius)FindResource("RadiusLarge");
             var rootBackgroundHex = systemBackdropApplied
-                ? (dark ? "#261C1C1E" : "#14F5F5F7")
+                ? (glass ? (dark ? "#8F212124" : "#9EF7F7FB") : (dark ? "#261C1C1E" : "#14F5F5F7"))
                 : (dark ? "#1C1C1E" : "#F5F5F7");
             SetBrushResource("SettingsRootBackgroundBrush", rootBackgroundHex, animate, transitionVersion);
             SetBrushResource(
                 "SettingsSidebarBackgroundBrush",
-                systemBackdropApplied
+                glass ? (dark ? "#182F2F33" : "#18FFFFFF") : systemBackdropApplied
                     ? (dark ? "#3C2C2C2E" : "#3CF2F2F7")
                     : (dark ? "#242426" : "#F2F2F7"),
                 animate,
@@ -3503,7 +3760,9 @@ namespace LyricHover.App
             SetBrushResource("SettingsControlBorderBrush", dark ? "#22FFFFFF" : "#1F000000", animate, transitionVersion);
             SetBrushResource("SettingsControlHoverBackgroundBrush", dark ? "#3A3A3C" : "#F5F5F7", animate, transitionVersion);
             SetBrushResource("SettingsControlPressedBackgroundBrush", dark ? "#48484A" : "#E8E8ED", animate, transitionVersion);
+            SetBrushResource("HotkeyCaptureBackgroundBrush", dark ? "#416388" : "#C9E0FF", animate, transitionVersion);
             SetBrushResource("SettingsSelectedBackgroundBrush", dark ? "#3A3A3C" : "#FFFFFF", animate, transitionVersion);
+            SetBrushResource("SettingsSegmentTrackEdgeBrush", dark ? "#4FBBBBBF" : "#4F000000", animate, transitionVersion);
             SetBrushResource("SettingsSelectedForegroundBrush", dark ? "#F5F5F7" : "#1D1D1F", animate, transitionVersion);
             SetBrushResource("SettingsSidebarHoverBackgroundBrush", dark ? "#1FFFFFFF" : "#0F000000", animate, transitionVersion);
             SetBrushResource("SettingsSidebarSelectedBackgroundBrush", dark ? "#1AFFFFFF" : "#0D000000", animate, transitionVersion);
@@ -3511,7 +3770,9 @@ namespace LyricHover.App
             SetBrushResource("SettingsTrackBackgroundBrush", dark ? "#3A3A3C" : "#E5E5EA", animate, transitionVersion);
             SetBrushResource(
                 "SettingsCardBackgroundBrush",
-                systemBackdropApplied ? (dark ? "#802C2C2E" : "#B3FFFFFF") : (dark ? "#FF2C2C2E" : "#FFFFFFFF"),
+                glass ? (dark ? "#40353539" : "#55FFFFFF") : systemBackdropApplied
+                    ? (glass ? (dark ? "#652C2C2E" : "#93FFFFFF") : (dark ? "#802C2C2E" : "#B3FFFFFF"))
+                    : (dark ? "#FF2C2C2E" : "#FFFFFFFF"),
                 animate,
                 transitionVersion);
             SetBrushResource("SettingsSecondaryForegroundBrush", dark ? "#636366" : "#86868B", animate, transitionVersion);
@@ -3526,7 +3787,7 @@ namespace LyricHover.App
             {
                 foreach (var checkBox in GetAnimatedSwitches())
                 {
-                    SyncSwitchVisualState(checkBox, animate: false);
+                    switchInteraction?.SyncSwitchVisualState(checkBox, animate: false);
                 }
             }
         }
@@ -4042,6 +4303,9 @@ namespace LyricHover.App
         private bool CanAnimateSettingsVisuals =>
             !IsPowerSavingVisualPreviewActive && SystemParameters.ClientAreaAnimation;
 
+        private bool CanAnimateSettingControls =>
+            !IsPowerSavingVisualPreviewActive && !SystemParameters.HighContrast;
+
         private void UpdateSettingsPerformanceVisuals()
         {
             if (!IsLoaded)
@@ -4347,7 +4611,7 @@ namespace LyricHover.App
         {
             while (source != null)
             {
-                if (source is ButtonBase || source is Selector || source is ItemsControl || source is ComboBoxItem ||
+                if (source is ButtonBase || source is Hyperlink || source is Selector || source is ItemsControl || source is ComboBoxItem ||
                     source is RangeBase || source is TextBoxBase ||
                     source is FrameworkElement element && Equals(element.Tag, "TextLink"))
                 {

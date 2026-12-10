@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -41,6 +41,7 @@ namespace LyricHover.Tests
 
             if (args.Length == 1 && string.Equals(args[0], "--settings-runtime-state-fixture", StringComparison.Ordinal))
             {
+                suite.Run("settings sidebar drag commits the nearest row and preserves click selection", SettingsSidebarDragSelectsNearestRow);
                 suite.Run("settings edit drafts do not change committed or persisted state", SettingsEditDraftsStayIsolated);
                 suite.Run("LyricDock runtime failure preserves persisted user intent", LyricDockRuntimeFailurePreservesPersistedUserIntent);
                 suite.Run("settings runtime state is restored after restart", SettingsRuntimeStateRestoresAfterRestart);
@@ -50,11 +51,22 @@ namespace LyricHover.Tests
                 return suite.ExitCode;
             }
 
+            if (args.Length == 1 && string.Equals(args[0], "--lyric-rendering-fixture", StringComparison.Ordinal))
+            {
+                suite.Run("fullscreen word highlight covers ascenders and descenders", FullscreenWordHighlightCoversGlyphs);
+                suite.Run("island title marquee reveals the end of the title", IslandTitleMarqueeRevealsEnd);
+                return suite.ExitCode;
+            }
+
             if (args.Length == 1 && string.Equals(args[0], "--fullscreen-feature-fixture", StringComparison.Ordinal))
             {
                 suite.Run("fullscreen settings normalize and survive JSON restart", FullscreenSettingsNormalizeAndSurviveJsonRestart);
                 suite.Run("fullscreen view reuses timeline and rejects stale artwork", FullscreenViewReusesTimelineAndRejectsStaleArtwork);
                 suite.Run("fullscreen audio capture declares fallback and releases resources", FullscreenAudioCaptureFallsBackAndReleasesResources);
+                suite.Run("fullscreen atmosphere saves separate effects and per-animation controls", FullscreenAtmosphereSavesEffects);
+                suite.Run("fullscreen edge animations render distinct perimeter lights", FullscreenEdgeAnimationsRender);
+                suite.Run("slider thumbs share the glass lens template and clear backdrop", FullscreenSlidersShareClearGlassLens);
+                suite.Run("switch material fades from refracted glass to white", SwitchMaterialFadesToWhite);
                 suite.Run("fullscreen shortcut defaults, persists, and toggles the shared view", FullscreenShortcutDefaultsPersistsAndToggles);
                 suite.Run("fullscreen window XAML loads without runtime conversion errors", FullscreenWindowXamlLoads);
                 suite.Run("fullscreen progress falls back to the shared lyric timeline", FullscreenProgressFallsBackToLyricTimeline);
@@ -68,6 +80,12 @@ namespace LyricHover.Tests
                 suite.Run("fullscreen hides missing translation placeholders", UsesOneLineForTranslationPlaceholder);
                 suite.Run("fullscreen song effects match safely and validate bundled SVG resources", FullscreenSongEffectsMatchSafelyAndValidateResources);
                 suite.Run("fullscreen song effects honor static mode, settings, and lifecycle", FullscreenSongEffectsHonorStaticModeAndLifecycle);
+                suite.Run("Vogue projection follows playback, artwork and reduced motion", VogueProjectionFollowsPlayback);
+                suite.Run("Vogue fills missing intro poses while preserving timed lyrics", VogueRestoresMissingIntroPoses);
+                suite.Run("Vogue fullscreen hides cover and restores artwork and fonts when disabled", VogueFullscreenAppearanceRestoresOriginalArtworkAndFonts);
+                suite.Run("Lover uses word timing and preserves the wedding bridge through seeks", LoverCloudsFollowLyricsAndPlayback);
+                suite.Run("Calm Down finds five chorus cues in line and syllable timings", CalmDownUsesFiveTimedCues);
+                suite.Run("Poker Face matches the studio recording and reconstructs whole-second playback", PokerFaceClockAndMatching);
                 return suite.ExitCode;
             }
 
@@ -262,6 +280,8 @@ namespace LyricHover.Tests
             suite.Run("module host exposes all v2 module views", ModuleHostExposesAllV2ModuleViews);
             suite.Run("track info shows title and artist without album", TrackInfoShowsTitleAndArtistWithoutAlbum);
             suite.Run("calculates adaptive track info widths", CalculatesAdaptiveTrackInfoWidths);
+            suite.Run("fullscreen word highlight covers ascenders and descenders", FullscreenWordHighlightCoversGlyphs);
+            suite.Run("island title marquee reveals the end of the title", IslandTitleMarqueeRevealsEnd);
             suite.Run("album art is centered with a rounded clip", AlbumArtIsCenteredWithRoundedClip);
             suite.Run("temporary interaction expands expandable mode", TemporaryInteractionExpandsExpandableMode);
             suite.Run("expandable layout requires the temporary interaction hotkey", ExpandableLayoutRequiresTemporaryInteractionHotkey);
@@ -381,6 +401,7 @@ namespace LyricHover.Tests
             suite.Run("cache settings explains capacity and cleanup", CacheSettingsExplainsCapacityAndCleanup);
             suite.Run("settings layout exposes requested streamlined controls", SettingsLayoutExposesRequestedStreamlinedControls);
             suite.Run("settings navigation follows Apple density and priority", SettingsNavigationFollowsAppleDensityAndPriority);
+            suite.Run("settings sidebar drag commits the nearest row and preserves click selection", SettingsSidebarDragSelectsNearestRow);
             suite.Run("divider settings update layout modules", DividerSettingsUpdateLayoutModules);
             suite.Run("hover mask restores full opacity outside aura", HoverMaskRestoresFullOpacityOutsideAura);
             suite.Run("settings first open text uses theme resources", SettingsFirstOpenTextUsesThemeResources);
@@ -468,25 +489,45 @@ namespace LyricHover.Tests
             {
                 OverlayPlacementSettings applied = null;
                 window.SettingsApplyRequested += (sender, value) => applied = value;
-                var combo = (System.Windows.Controls.ComboBox)window.FindName("MotionModeCombo");
-                combo.SelectedItem = combo.Items.Cast<System.Windows.Controls.ComboBoxItem>()
-                    .First(item => string.Equals(item.Tag?.ToString(), "Ambient", StringComparison.Ordinal));
-                var easterEggs = (System.Windows.Controls.CheckBox)window.FindName("SongEasterEggsCheck");
-                easterEggs.IsChecked = false;
+                var panel = (SettingsGlassChrome)window.FindName("SettingsPanel");
+                var selector = (SettingsSegmentSelector)window.FindName("MotionModeSegments");
+                Assert.True(SettingsGlass.GetEnabled(panel));
+                window.SetSettingsPowerSaving(true);
+                Assert.False(SettingsGlass.GetEnabled(panel));
+                window.SetSettingsPowerSaving(false);
+                Assert.True(SettingsGlass.GetEnabled(panel));
+                selector.SelectedValue = "Ambient";
                 var close = typeof(FullscreenLyricsWindow).GetMethod(
                     "SettingsClose_Click",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                 close.Invoke(window, new object[] { window, new System.Windows.RoutedEventArgs() });
                 Assert.True(applied != null);
                 Assert.Equal(FullscreenMotionMode.Ambient, applied.FullscreenMotionMode);
-                Assert.False(applied.FullscreenSongEasterEggsEnabled);
+                Assert.True(applied.FullscreenSongEasterEggsEnabled);
             }
         }
 
         static void FullscreenSongEffectsMatchSafelyAndValidateResources()
         {
             var catalog = SongEffectCatalog.LoadDefault();
-            Assert.Equal(13, catalog.Entries.Count);
+            Assert.Equal(17, catalog.Entries.Count);
+            Assert.Equal(CalmDownPoolRenderer.EffectId,
+                catalog.Resolve(BuildSongEffectSession("You Need to Calm Down", "Taylor Swift"))?.Id);
+            Assert.True(catalog.Resolve(BuildSongEffectSession("You Need to Calm Down (Live)", "Taylor Swift")) == null);
+            Assert.Equal(LoverCloudRenderer.EffectId, catalog.Resolve(BuildSongEffectSession("Lover", "Taylor Swift"))?.Id);
+            Assert.True(catalog.Resolve(BuildSongEffectSession("Lover (Live)", "Taylor Swift")) == null);
+            Assert.True(catalog.Resolve(BuildSongEffectSession("Lover", "Another Artist")) == null);
+            var loverMetadata = BuildSongEffectSession("Lover", "Taylor Swift — Lover");
+            loverMetadata.Album = "Lover";
+            Assert.Equal("Taylor Swift", SongEffectCatalog.GetLoverAlbumArtist(loverMetadata));
+            loverMetadata.Title = "Paper Rings";
+            loverMetadata.Album = string.Empty;
+            Assert.Equal("Taylor Swift", SongEffectCatalog.GetLoverAlbumArtist(loverMetadata));
+            loverMetadata.Artist = "Taylor Swift";
+            Assert.Equal("Taylor Swift", SongEffectCatalog.GetLoverAlbumArtist(loverMetadata));
+            loverMetadata.Title = "Cruel Summer";
+            loverMetadata.Album = "Cruel Summer - Single";
+            Assert.True(SongEffectCatalog.GetLoverAlbumArtist(loverMetadata) == null);
             var positives = new[]
             {
                 "All Too Well",
@@ -609,7 +650,14 @@ namespace LyricHover.Tests
             {
                 Assert.True(FullscreenSongEffectHost.IsRegisteredEffectType(entry.Effect.Type));
                 foreach (var assetName in entry.Effect.Assets)
-                    Assert.True(SvgVectorAssetLoader.Load(assetName) != null);
+                {
+                    if (!assetName.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
+                    {
+                        using (var asset = SongEffectCatalog.OpenEmbeddedResource("Assets.SongEffects." + assetName))
+                            Assert.True(asset != null && asset.Length > 0);
+                    }
+                    else Assert.True(SvgVectorAssetLoader.Load(assetName) != null);
+                }
             }
             var descriptor = catalog.Entries.First(entry =>
                 entry.Id == "taylor-swift-all-too-well-maple-leaves");
@@ -744,6 +792,313 @@ namespace LyricHover.Tests
             Assert.Equal(0, layer.Children.Count);
         }
 
+        static void VogueProjectionFollowsPlayback()
+        {
+            var catalog = SongEffectCatalog.LoadDefault();
+            var session = BuildSongEffectSession("Vogue", "Madonna");
+            Assert.True(catalog.Resolve(session) == null);
+            session.Duration = TimeSpan.FromSeconds(316);
+            var descriptor = catalog.Resolve(session);
+            Assert.Equal(VogueProjectionRenderer.EffectId, descriptor?.Id);
+            session.Title = "Vogue (Live)";
+            Assert.True(catalog.Resolve(session) == null);
+            session.Title = "Vogue";
+            session.Artist = "Madonna Tribute";
+            Assert.True(catalog.Resolve(session) == null);
+            var cueBoundaries = new (double Seconds, string Look)[]
+            {
+                (18, "snapStudy"), (35, "drumProof"), (53.5, "proof"), (64.16, "poseStudy"), (85, "eye"),
+                (118.4, "cover"), (135.65, "side"), (168.25, "reverse"), (185.35, "bridgePortrait"),
+                (207.87, "coverWide"), (240.6, "montage-0"), (248.85, "montage-1"),
+                (252.85, "montage-2"), (257.1, "montage-3"), (261.15, "montage-4"),
+                (265.4, "montage-5"), (271.6, "poseFinal"), (273.7, "proof"), (290.4, "outro")
+            };
+            foreach (var boundary in cueBoundaries)
+            {
+                Assert.True(VogueProjectionRenderer.ResolveLook(boundary.Seconds - .01, true).Since < boundary.Seconds);
+                var resolved = VogueProjectionRenderer.ResolveLook(boundary.Seconds, true);
+                Assert.Equal(boundary.Look, resolved.Name);
+                Assert.Equal(boundary.Seconds, resolved.Since);
+            }
+            Assert.Equal("eyeSide", VogueProjectionRenderer.ResolveLook(97).Name);
+            Assert.Equal("eye", VogueProjectionRenderer.ResolveLook(97, true).Name);
+            Assert.Equal("cover", VogueProjectionRenderer.ResolveLook(119).Name);
+            var chorusVariant = VogueProjectionRenderer.ResolveLook(127.2);
+            Assert.Equal("coverAlt", chorusVariant.Name);
+            var beatIndex = (chorusVariant.Since - 35) / (60d / 116);
+            Assert.True(Math.Abs(beatIndex - Math.Round(beatIndex)) < .000001);
+            Assert.Equal("cover", VogueProjectionRenderer.ResolveLook(127.2, true).Name);
+            Assert.Equal("reverseAlt", VogueProjectionRenderer.ResolveLook(177).Name);
+            Assert.Equal("bridgePortrait", VogueProjectionRenderer.ResolveLook(207.86).Name);
+            Assert.Equal("coverWide", VogueProjectionRenderer.ResolveLook(207.87).Name);
+            Assert.Equal("coverWide", VogueProjectionRenderer.ResolveLook(209.35).Name);
+            Assert.Equal("coverWideAlt", VogueProjectionRenderer.ResolveLook(218).Name);
+            foreach (var pose in new[] { (53.5, "proof"), (64.16, "poseStudy"), (271.6, "poseFinal") })
+            {
+                var previous = VogueProjectionRenderer.ResolveLook(pose.Item1 - .01);
+                Assert.Equal(previous, VogueProjectionRenderer.ResolveLook(pose.Item1 + .24));
+                Assert.Equal(pose.Item2, VogueProjectionRenderer.ResolveLook(pose.Item1 + .27).Name);
+                Assert.Equal(pose.Item2, VogueProjectionRenderer.ResolveLook(pose.Item1, true).Name);
+            }
+
+            var bar = 4 * (60d / 116);
+            Assert.Equal(0d, VogueProjectionRenderer.Pulse(-.01, bar, .45));
+            Assert.Equal(0d, VogueProjectionRenderer.Pulse(0, bar, .45));
+            Assert.True(VogueProjectionRenderer.Pulse(bar + .045, bar, .45) > .99);
+            Assert.Equal(0d, VogueProjectionRenderer.Pulse(bar + .46, bar, .45));
+            foreach (var (chorus, firstBar) in new[] { (118.4, 41), (168.25, 65), (207.87, 84) })
+            {
+                var downbeat = 35 + firstBar * bar;
+                Assert.True(VogueProjectionRenderer.MirrorSweepProgress(downbeat - .01, chorus, 35) == null);
+                var midSweep = VogueProjectionRenderer.MirrorSweepProgress(downbeat + .38, chorus, 35);
+                Assert.True(midSweep.HasValue && Math.Abs(midSweep.Value - .5) < .001);
+                Assert.True(VogueProjectionRenderer.MirrorSweepProgress(downbeat + .77, chorus, 35) == null);
+                var nextSweep = VogueProjectionRenderer.MirrorSweepProgress(downbeat + bar + .38, chorus, 35);
+                Assert.True(nextSweep.HasValue && Math.Abs(nextSweep.Value - midSweep.Value) < .001);
+            }
+            using (var choreography = SongEffectCatalog.OpenEmbeddedResource("Assets.SongEffects.vogue-projection.json"))
+            using (var model = JsonDocument.Parse(choreography))
+            {
+                var imageIds = model.RootElement.GetProperty("plates").EnumerateObject()
+                    .SelectMany(plate => plate.Value.GetProperty("photos").EnumerateObject()
+                        .Select(photo => photo.Value[0].GetInt32())).Distinct().OrderBy(id => id);
+                Assert.Equal("0,1,2,3,4,5,6,7,8,9", string.Join(",", imageIds));
+                var panels = model.RootElement.GetProperty("panels");
+                var crops = model.RootElement.GetProperty("coverCrops");
+                var prints = model.RootElement.GetProperty("contactPrints").EnumerateArray().ToArray();
+                Assert.Equal(6, prints.Length);
+                for (var i = 0; i < prints.Length; i++)
+                {
+                    var page = "montage-" + i;
+                    var time = prints[i].GetProperty("t").GetDouble();
+                    Assert.Equal(page, VogueProjectionRenderer.ResolveLook(time - .01).Name);
+                    Assert.Equal(page + "-detail", VogueProjectionRenderer.ResolveLook(time).Name);
+                    Assert.Equal(page, VogueProjectionRenderer.ResolveLook(time, true).Name);
+                    var original = model.RootElement.GetProperty("plates").GetProperty(page).GetProperty("photos");
+                    var photoId = original.GetProperty("hero")[0].GetInt32();
+                    foreach (var photo in prints[i].GetProperty("photos").EnumerateObject())
+                    {
+                        Assert.True(panels.TryGetProperty(photo.Name, out _));
+                        Assert.True(original.TryGetProperty(photo.Name, out _));
+                        var frame = photo.Value.EnumerateArray().Select(value => value.GetDouble()).ToArray();
+                        Assert.Equal(6, frame.Length);
+                        Assert.Equal((double)photoId, frame[0]);
+                        Assert.True(frame[1] > 0 && frame[1] <= 1);
+                        Assert.True(frame[2] >= 0 && frame[3] >= 0 && frame[4] > 0 && frame[5] > 0 &&
+                            frame[2] + frame[4] <= 1 && frame[3] + frame[5] <= 1);
+                    }
+                }
+                foreach (var look in model.RootElement.GetProperty("coverPanels").EnumerateObject())
+                foreach (var fragment in look.Value.EnumerateObject())
+                {
+                    Assert.True(panels.TryGetProperty(fragment.Name, out _));
+                    Assert.True(crops.TryGetProperty(fragment.Value[0].GetString(), out _));
+                }
+            }
+
+            var layer = new System.Windows.Controls.Canvas();
+            var image = System.Windows.Media.Imaging.BitmapSource.Create(2, 2, 96, 96,
+                System.Windows.Media.PixelFormats.Bgra32, null,
+                new byte[] { 0, 20, 230, 255, 0, 140, 40, 255, 0, 90, 80, 255, 40, 100, 0, 255 }, 8);
+            using (var renderer = new VogueProjectionRenderer(layer))
+            {
+                var context = new SongEffectRenderContext
+                {
+                    Bounds = new System.Windows.Rect(0, 0, 960, 540),
+                    LyricsSafeArea = new System.Windows.Rect(540, 74, 380, 390),
+                    Quality = FullscreenRenderQuality.High60Fps,
+                    IsPlaying = true, MediaPosition = () => TimeSpan.FromSeconds(119), Artwork = image
+                };
+                renderer.Activate(descriptor, context);
+                Assert.True(renderer.IsActive && renderer.HasCover && renderer.IsRendering);
+                context.IsPlaying = false;
+                context.Artwork = null;
+                renderer.UpdateContext(context);
+                Assert.True(renderer.IsActive && !renderer.HasCover && !renderer.IsRendering);
+                context.IsPlaying = true;
+                context.ReduceMotion = true;
+                renderer.UpdateContext(context);
+                Assert.True(!renderer.IsRendering);
+                renderer.Deactivate();
+                Assert.True(!renderer.IsActive);
+            }
+            Assert.Equal(0, layer.Children.Count);
+        }
+
+        static void CalmDownUsesFiveTimedCues()
+        {
+            var melody = "Oh-oh, oh-oh, oh-oh, oh-oh, oh-oh";
+            var words = Enumerable.Range(0, 10).Select(i =>
+                new LyricWord(TimeSpan.FromMilliseconds(i * 220), TimeSpan.FromMilliseconds(180), "oh"));
+            var lines = new[]
+            {
+                new LyricLine(TimeSpan.FromSeconds(10), melody, words),
+                new LyricLine(TimeSpan.FromSeconds(12.4), "Calm Down"),
+                new LyricLine(TimeSpan.FromSeconds(40), melody),
+                new LyricLine(TimeSpan.FromSeconds(42.5), "Calm Down")
+            };
+            var cues = new CalmDownCues(new TimedLyrics(lines));
+            Assert.True(cues.At(9.9) == null);
+            Assert.Equal(5, cues.At(10).Beats.Count);
+            Assert.Equal(11.76, cues.At(11).Beats[4]);
+            Assert.Equal(12.4, cues.At(13).Settle);
+            Assert.True(cues.At(15) == null);
+            Assert.Equal(42d, cues.At(41).Beats[4]);
+            var split = Enumerable.Range(0, 5).Select(i =>
+                new LyricLine(TimeSpan.FromSeconds(60 + .5 * i), "Oh-oh"));
+            Assert.Equal(62d, new CalmDownCues(new TimedLyrics(split)).At(61).Beats[4]);
+            var sustained = new LyricLine(TimeSpan.FromMilliseconds(45745), "Ohhhhh",
+                new[] { new LyricWord(TimeSpan.Zero, TimeSpan.FromMilliseconds(4762), "Ohhhhh") });
+            var provider = new CalmDownCues(new TimedLyrics(new[] { sustained,
+                new LyricLine(TimeSpan.FromMilliseconds(50560), "You need to calm down") }));
+            Assert.True(provider.At(45.74) == null);
+            Assert.Equal(5, provider.At(46).Beats.Count);
+            Assert.True(Math.Abs(provider.At(46).Beats[4] - 48.5685294) < .0001);
+            Assert.True(Math.Abs(provider.At(46).Settle - 50.507) < .0001);
+            var lineOnly = new CalmDownCues(new TimedLyrics(new[] { new LyricLine(sustained.Timestamp, sustained.Text),
+                new LyricLine(TimeSpan.FromMilliseconds(50560), "You need to calm down") }));
+            Assert.Equal(5, lineOnly.At(46).Beats.Count);
+            var album = new CalmDownCues(null, TimeSpan.FromMilliseconds(171352));
+            Assert.True(album.At(45.70) == null);
+            Assert.True(Math.Abs(album.At(45.74).Beats[4] - 48.5435294) < .0001);
+            Assert.True(Math.Abs(album.At(57.10).Beats[0] - 57.0141176) < .0001);
+            Assert.True(album.At(153.10)?.Beats.Count == 5);
+        }
+
+        static void LoverCloudsFollowLyricsAndPlayback()
+        {
+            var intro = new LyricLine(TimeSpan.FromSeconds(12), "Sample lyric");
+            var timedWord = new LyricWord(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2.4), "lover");
+            var first = new LyricLine(TimeSpan.FromSeconds(35), "My lover", new[] { timedWord });
+            var bridge = new LyricLine(TimeSpan.FromSeconds(85), "Ladies and gentlemen");
+            var final = new LyricLine(TimeSpan.FromSeconds(116), "My lover",
+                new[] { new LyricWord(TimeSpan.FromSeconds(.5), TimeSpan.FromSeconds(2.4), "lover") });
+            var lyrics = new TimedLyrics(new[] { intro, first, bridge, final });
+            var cues = new LoverLyricCues(lyrics, 140);
+            Assert.Equal(0d, cues.At(36.99).Glow);
+            Assert.Equal(0d, cues.At(37.3).Glow);
+            Assert.True(cues.At(38.4).Glow > 0);
+            Assert.Equal(0d, cues.At(84).Opening);
+            Assert.Equal(1d, cues.At(90).Opening);
+            Assert.True(cues.IsBridgeLine(bridge));
+            Assert.False(cues.IsBridgeLine(final));
+            Assert.True(cues.At(118.5).Glow > cues.At(38.4).Glow);
+            Assert.Equal(-1, cues.GetSignatureIndex(first));
+            Assert.Equal(3, cues.GetSignatureIndex(final));
+            Assert.Equal(0d, cues.At(121).Opening);
+            Assert.Equal(0d, cues.At(124).Glow);
+            Assert.Equal(0d, new LoverLyricCues(null, 140).At(118).Glow);
+
+            var canvas = new System.Windows.Controls.Canvas();
+            using (var host = new FullscreenSongEffectHost(canvas))
+            {
+                var settings = new OverlayPlacementSettings { FullscreenSongEasterEggsEnabled = true };
+                var session = BuildSongEffectSession("Lover", "Taylor Swift");
+                var context = new SongEffectRenderContext
+                {
+                    Bounds = new System.Windows.Rect(0, 0, 1280, 720), Lyrics = lyrics,
+                    MediaPosition = () => TimeSpan.FromSeconds(118), IsPlaying = true
+                };
+                host.Update(session, settings, context);
+                Assert.Equal(LoverCloudRenderer.EffectId, host.ActiveEffectId);
+                Assert.True(host.IsRendering);
+                context.IsPlaying = false;
+                host.UpdateSafeAreas(context);
+                Assert.Equal(1, host.VisualCount);
+                Assert.True(host.IsRendering);
+                context.IsPlaying = true;
+                settings.FullscreenReduceMotion = true;
+                host.Update(session, settings, context);
+                Assert.False(host.IsRendering);
+                Assert.Equal(1, host.VisualCount);
+                settings.FullscreenSongEasterEggsEnabled = false;
+                host.Update(session, settings, context);
+                Assert.Equal(string.Empty, host.ActiveEffectId);
+                Assert.Equal(0, host.VisualCount);
+            }
+            Assert.Equal(0, canvas.Children.Count);
+        }
+
+        static void VogueRestoresMissingIntroPoses()
+        {
+            var track = new TrackIdentity("Vogue", "Madonna", TimeSpan.FromSeconds(317), "The Immaculate Collection");
+            Assert.True(VogueIntroLyrics.Matches(track));
+            Assert.False(VogueIntroLyrics.Matches(new TrackIdentity("Vogue", "Madonna", TimeSpan.FromSeconds(289))));
+            Assert.False(VogueIntroLyrics.Matches(new TrackIdentity("Vogue", "Madonna Tribute", track.Duration)));
+            var second = new LyricLine(TimeSpan.FromSeconds(64.187), "Strike a pose",
+                new[] { new LyricWord(TimeSpan.Zero, TimeSpan.FromMilliseconds(190), "Strike") });
+            var translation = new LyricLine(TimeSpan.FromSeconds(64.19), "摆个姿势");
+            var raw = new TimedLyrics(new[] { second }, "Vogue", "Madonna", new[] { translation });
+            var corrected = VogueIntroLyrics.Complete(raw);
+            Assert.Equal(2, corrected.Lines.Count);
+            Assert.Equal(TimeSpan.FromSeconds(53.5), corrected.Lines[0].Timestamp);
+            Assert.Equal("Strike a pose", corrected.GetCurrentLine(TimeSpan.FromSeconds(54)).Text);
+            Assert.True(ReferenceEquals(second, corrected.Lines[1]));
+            Assert.Equal(translation.Text, corrected.GetTranslationForLine(corrected.Lines[0], TimeSpan.Zero).Text);
+            Assert.True(ReferenceEquals(corrected, VogueIntroLyrics.Complete(corrected)));
+            var firstOnly = new TimedLyrics(new[] { new LyricLine(TimeSpan.FromSeconds(54), "Strike a pose!") });
+            Assert.Equal(TimeSpan.FromSeconds(64.16), VogueIntroLyrics.Complete(firstOnly).Lines[1].Timestamp);
+            var verseOnly = new TimedLyrics(new[] { new LyricLine(TimeSpan.FromSeconds(85), "Look around") });
+            Assert.Equal(3, VogueIntroLyrics.Complete(verseOnly).Lines.Count);
+        }
+
+        static void VogueFullscreenAppearanceRestoresOriginalArtworkAndFonts()
+        {
+            var settings = new OverlayPlacementSettings
+            {
+                FullscreenSongEasterEggsEnabled = true,
+                FullscreenPrimaryEnglishFontFamily = "Times New Roman"
+            };
+            var session = BuildSongEffectSession("Vogue", "Madonna");
+            session.Duration = TimeSpan.FromSeconds(316);
+            var lyrics = new TimedLyrics(new[] { new LyricLine(TimeSpan.Zero, "Sample 歌词") });
+            var artwork = System.Windows.Media.Imaging.BitmapSource.Create(4, 4, 96, 96,
+                System.Windows.Media.PixelFormats.Bgr32, null,
+                Enumerable.Repeat(new byte[] { 14, 30, 250, 0 }, 16).SelectMany(pixel => pixel).ToArray(), 16);
+            var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(artwork));
+            using (var window = new FullscreenLyricsWindow(settings))
+            using (var stream = new MemoryStream())
+            {
+                var title = (System.Windows.Controls.TextBlock)window.FindName("TitleText");
+                var info = (System.Windows.Controls.TextBlock)window.FindName("ArtistAlbumText");
+                var originalInfoFont = info.FontFamily.Source;
+                window.Present(new FullscreenLyricsPresentation { Session = session, Lyrics = lyrics });
+                png.Save(stream);
+                var setArtwork = typeof(FullscreenLyricsWindow).GetMethod("SetArtwork",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                setArtwork.Invoke(window, new object[] { stream.ToArray() });
+
+                var image = (System.Windows.Controls.Image)window.FindName("ArtworkImage");
+                var frame = (System.Windows.Controls.Grid)window.FindName("ArtworkFrame");
+                Assert.Equal(System.Windows.Visibility.Hidden, frame.Visibility);
+                Assert.True(image.Source == null);
+                var createContext = typeof(FullscreenLyricsWindow).GetMethod("CreateSongEffectContext",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var context = (SongEffectRenderContext)createContext.Invoke(window, null);
+                Assert.True(context.Artwork != null);
+                Assert.True(title.FontFamily.Source.StartsWith("Georgia", StringComparison.Ordinal));
+                Assert.Equal(title.FontFamily.Source, info.FontFamily.Source);
+                var lyricsStack = (System.Windows.Controls.StackPanel)window.FindName("LyricsStack");
+                var line = (System.Windows.Controls.Grid)((System.Windows.Controls.Border)lyricsStack.Children[0]).Child;
+                var row = line.Children.OfType<System.Windows.Controls.StackPanel>().Single();
+                var primary = (LyricHover.App.Modules.WordTrackingTextBlock)row.Children[0];
+                var translation = (System.Windows.Controls.TextBlock)row.Children[1];
+                Assert.True(primary.EnglishFontFamily.Source.StartsWith("Georgia", StringComparison.Ordinal));
+                Assert.True(primary.ChineseFontFamily.Source.StartsWith("SimSun", StringComparison.Ordinal));
+                Assert.Equal(primary.EnglishFontFamily.Source, translation.FontFamily.Source);
+
+                settings.FullscreenSongEasterEggsEnabled = false;
+                window.ApplyCommittedSettings(settings);
+                Assert.Equal(System.Windows.Visibility.Visible, frame.Visibility);
+                var restored = (System.Windows.Media.Imaging.BitmapSource)image.Source;
+                Assert.False(restored.Format == System.Windows.Media.PixelFormats.Gray8);
+                Assert.True(ReferenceEquals(context.Artwork, restored));
+                Assert.Equal(originalInfoFont, info.FontFamily.Source);
+                Assert.Equal("Times New Roman", primary.EnglishFontFamily.Source);
+            }
+        }
+
         static MediaSessionSnapshot BuildSongEffectSession(string title, string artist)
         {
             return new MediaSessionSnapshot
@@ -804,7 +1159,7 @@ namespace LyricHover.Tests
             var ambientBackground = File.ReadAllText(Path.Combine(root, "LyricHover.App", "Fullscreen", "LowResolutionAmbientBackgroundControl.cs"));
             var media = File.ReadAllText(Path.Combine(root, "LyricHover.App", "Media", "SmTcMediaSessionService.cs"));
             Assert.True(main.Contains("Session = currentSession"));
-            Assert.True(main.Contains("Lyrics = currentLyrics"));
+            Assert.True(main.Contains("Lyrics = GetDisplayLyrics()"));
             Assert.True(main.Contains("Position = currentEffectivePosition"));
             Assert.True(main.Contains("Offset = GetEffectiveLyricOffset(lyricOffset)"));
             Assert.True(main.Contains("LyricSynchronizationLead = TimeSpan.FromMilliseconds(800)"));
@@ -832,7 +1187,7 @@ namespace LyricHover.Tests
             Assert.False(window.Contains("InactiveContent"));
             Assert.False(window.Contains("InactivePrimary"));
             Assert.False(window.Contains("InactiveTranslation"));
-            Assert.True(window.Contains("visual.Line.Timestamp, false, 0"));
+            Assert.True(window.Contains("visual.Line.Timestamp, false, visual.WholeLineEmphasis ? -1 : 0"));
             Assert.True(window.Contains("RenderTransform = new ScaleTransform(1, 1)"));
             Assert.False(window.Contains("visual.Primary.FontSize = primarySize"));
             Assert.False(window.Contains("AnimatedVerticalOffsetProperty"));
@@ -858,18 +1213,20 @@ namespace LyricHover.Tests
             Assert.True(windowXaml.Contains("x:Name=\"SettingsActionsFooter\" Grid.Row=\"2\""));
             Assert.True(windowXaml.Contains("<LinearGradientBrush StartPoint=\"0,0\" EndPoint=\"0,1\""));
             Assert.True(windowXaml.Contains("Background=\"#EC202025\" BorderThickness=\"0\" CornerRadius=\"12\""));
-            Assert.True(windowXaml.Contains("x:Name=\"SettingsPanel\" Panel.ZIndex=\"2\" Visibility=\"Collapsed\" Opacity=\"0\""));
-            Assert.True(windowXaml.Contains("Background=\"#802C2C2E\" BorderThickness=\"0\" CornerRadius=\"22\""));
+            Assert.True(windowXaml.Contains("x:Name=\"SettingsPanel\" Shape=\"Panel\" Style=\"{StaticResource FullscreenSettingsPanelStyle}\""));
+            Assert.True(windowXaml.Contains("x:Name=\"AtmospherePanel\" Shape=\"Panel\" Style=\"{StaticResource FullscreenSettingsPanelStyle}\""));
             Assert.True(windowXaml.Contains("x:Name=\"AuxiliaryControls\" Panel.ZIndex=\"3\""));
             Assert.True(windowXaml.Contains("x:Name=\"SettingsToggleButton\""));
-            Assert.True(windowXaml.Contains("x:Name=\"SettingsPanelTransform\" X=\"430\""));
-            Assert.True(window.Contains("new QuinticEase { EasingMode = EasingMode.EaseOut }"));
+            Assert.True(window.Contains("SetFullscreenPanelVisibility(SettingsPanel, true)"));
+            Assert.True(window.Contains("SettingsPanel.SetPanelBackdrop(AmbientBackground, alreadyDiffuse: true)"));
             Assert.True(window.Contains("ShowSettingsPanel();"));
             Assert.True(window.Contains("HideSettingsPanel();"));
             Assert.True(window.Contains("if (settingsPanelOpen)"));
             Assert.True(window.Contains("settingsPanelOpen = true"));
             Assert.True(windowXaml.Contains("x:Key=\"SettingFontCombo\""));
-            Assert.True(windowXaml.Contains("Text=\"{Binding DisplayName}\" FontFamily=\"{Binding SourceName}\""));
+            Assert.True(windowXaml.Contains("Text=\"{Binding DisplayName}\""));
+            Assert.True(windowXaml.Contains("Property=\"glass:SettingsGlassPopup.FontPreviewsReady\" Value=\"True\""));
+            Assert.True(windowXaml.Contains("Property=\"FontFamily\" Value=\"{Binding SourceName}\""));
             Assert.True(window.Contains("ChineseFontFamilyCatalog.GetInstalledFamilies(true, true)"));
             Assert.False(windowXaml.Contains("TranslationEnglishFontCombo"));
             Assert.False(window.Contains("TranslationEnglishFontCombo"));
@@ -947,6 +1304,93 @@ namespace LyricHover.Tests
             Assert.True(wordTracking.Contains("TextHintingMode.Animated"));
         }
 
+        static void FullscreenWordHighlightCoversGlyphs()
+        {
+            var line = new LyricLine(
+                TimeSpan.Zero,
+                "hyyy hyyy",
+                new[]
+                {
+                    new LyricWord(TimeSpan.Zero, TimeSpan.FromSeconds(1), "hyyy"),
+                    new LyricWord(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), "hyyy")
+                });
+            var block = new LyricHover.App.Modules.WordTrackingTextBlock
+            {
+                EnglishFontFamily = new System.Windows.Media.FontFamily("Arial"),
+                FontSize = 76,
+                LineHeight = 84,
+                DimOpacity = 0.45,
+                Background = System.Windows.Media.Brushes.Black,
+                TextWrapping = System.Windows.TextWrapping.Wrap,
+                UseWrappedLineHighlight = true
+            };
+            foreach (var width in new[] { 190, 400 })
+            {
+                const int height = 200;
+                var size = new System.Windows.Size(width, height);
+                block.Present(line.Text, null, TimeSpan.Zero, false);
+                block.Measure(size);
+                block.Arrange(new System.Windows.Rect(size));
+                var bright = RenderPixels(block, width, height);
+
+                block.Present(line.Text, line, TimeSpan.FromSeconds(2), false);
+                var completed = RenderPixels(block, width, height);
+                Assert.True(bright.Where((channel, index) => index % 4 == 2).Any(channel => channel > 245));
+                Assert.True(bright.SequenceEqual(completed));
+            }
+        }
+
+        static void IslandTitleMarqueeRevealsEnd()
+        {
+            var view = new LyricHover.App.Modules.TrackInfoModuleView();
+            // The LyricDock fixtures link a separate copy of IslandRenderState.
+            var update = view.GetType().GetMethod(nameof(view.Update));
+            var state = Activator.CreateInstance(update.GetParameters()[0].ParameterType);
+            state.GetType().GetProperty("Session").SetValue(state,
+                new MediaSessionSnapshot { Title = new string('i', 220) + " WWWW", Artist = "Artist" });
+            update.Invoke(view, new[] { state });
+            var size = new System.Windows.Size(view.Width, view.Height);
+            view.Measure(size);
+            view.Arrange(new System.Windows.Rect(size));
+
+            var title = (System.Windows.Controls.TextBlock)view.FindName("TitleText");
+            var viewport = (System.Windows.FrameworkElement)view.FindName("TitleViewport");
+            var transform = (System.Windows.Media.TranslateTransform)title.RenderTransform;
+            Assert.True(transform.HasAnimatedProperties);
+            Assert.True(title.ActualWidth > viewport.ActualWidth * 2);
+            transform.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, null);
+            transform.X = viewport.ActualWidth - title.ActualWidth;
+
+            var pixels = RenderPixels(view, (int)view.Width, (int)view.Height);
+            var visibleTail = 0;
+            var viewportTop = (int)viewport.TranslatePoint(new System.Windows.Point(), view).Y;
+            for (var y = viewportTop; y < viewportTop + viewport.ActualHeight; y++)
+            {
+                for (var x = (int)view.Width - 28; x < (int)view.Width - 10; x++)
+                {
+                    if (pixels[(y * (int)view.Width + x) * 4 + 3] > 200) visibleTail++;
+                }
+            }
+            Assert.True(visibleTail > 0);
+
+            state.GetType().GetProperty("Session").SetValue(state,
+                new MediaSessionSnapshot { Title = "Short title", Artist = "Artist" });
+            update.Invoke(view, new[] { state });
+            Assert.False(transform.HasAnimatedProperties);
+            Assert.Equal(0d, transform.X);
+        }
+
+        static byte[] RenderPixels(System.Windows.Media.Visual visual, int width, int height)
+        {
+            (visual as System.Windows.UIElement)?.UpdateLayout();
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                width, height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            var pixels = new byte[width * height * 4];
+            bitmap.CopyPixels(pixels, width * 4, 0);
+            return pixels;
+        }
+
         static void FullscreenWrappedWordHighlightAdvancesOneLineAtATime()
         {
             var line = new LyricLine(
@@ -996,6 +1440,256 @@ namespace LyricHover.Tests
             Assert.True(background.Contains("var audioPhase = activeAudio"));
         }
 
+        static void FullscreenAtmosphereSavesEffects()
+        {
+            var legacy = JsonSerializer.Deserialize<OverlayPlacementSettings>("{\"FullscreenSongEasterEggsEnabled\":false}");
+            var ordinary = BuildSongEffectSession("All Too Well (10 Minute Version)", "Taylor Swift");
+            var super = BuildSongEffectSession("Vogue", "Madonna");
+            super.Duration = TimeSpan.FromSeconds(317);
+            using (var host = new FullscreenSongEffectHost(new System.Windows.Controls.Canvas()))
+            using (var window = new FullscreenLyricsWindow(legacy))
+            {
+                Assert.True(host.Resolve(ordinary, legacy) == null);
+                Assert.True(host.Resolve(super, legacy) == null);
+                void Click(string name) => ((System.Windows.Controls.Button)window.FindName(name))
+                    .RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                OverlayPlacementSettings saved = null;
+                window.SettingsApplyRequested += (sender, settings) => saved = settings;
+                Click("AtmosphereButton");
+                var ordinaryCheck = (System.Windows.Controls.CheckBox)window.FindName("SongEasterEggsCheck");
+                var superCheck = (System.Windows.Controls.CheckBox)window.FindName("SuperEasterEggsCheck");
+                var stageCheck = (System.Windows.Controls.CheckBox)window.FindName("StageEdgeLightsCheck");
+                var panel = (System.Windows.FrameworkElement)window.FindName("AtmospherePanel");
+                Assert.Equal(System.Windows.Visibility.Visible, panel.Visibility);
+                Assert.True(ordinaryCheck.IsChecked == false && superCheck.IsChecked == false && stageCheck.IsChecked == false);
+                stageCheck.ApplyTemplate();
+                var switchKnob = (SettingsGlassChrome)stageCheck.Template.FindName("SwitchKnob", stageCheck);
+                var switchOnly = new System.Windows.Controls.CheckBox { Style = stageCheck.Style };
+                switchOnly.Measure(new System.Windows.Size(100, 40));
+                switchOnly.Arrange(new System.Windows.Rect(switchOnly.DesiredSize));
+                var switchTrack = (SettingsGlassChrome)switchOnly.Template.FindName("SwitchTrack", switchOnly);
+                var trackLeft = switchTrack.TranslatePoint(new System.Windows.Point(), switchOnly).X;
+                Assert.True(trackLeft >= 5.5 && switchOnly.ActualWidth - trackLeft - switchTrack.ActualWidth >= 5.5);
+                var switchTranslation = (System.Windows.Media.TranslateTransform)switchKnob.RenderTransform;
+                Assert.False(switchTranslation.IsFrozen);
+                Assert.True(ReferenceEquals(switchTranslation, switchKnob.ReadLocalValue(System.Windows.UIElement.RenderTransformProperty)));
+                superCheck.IsChecked = true;
+                stageCheck.IsChecked = true;
+                Assert.Equal(18d, switchTranslation.X);
+                var animation = (SettingsSegmentSelector)window.FindName("EdgeAnimation");
+                var sensitivity = (RefractionSlider)window.FindName("EdgeSensitivity");
+                var originalSlider = (RefractionSlider)window.FindName("PrimarySizeSlider");
+                var activeSegments = (RefractionSlider)window.FindName("EdgeActiveSegmentCount");
+                var totalSegments = (RefractionSlider)window.FindName("EdgeSegmentCount");
+                var fade = (System.Windows.Controls.Slider)window.FindName("EdgeFade");
+                Assert.Equal("Pulse", animation.SelectedValue as string);
+                Assert.True(ReferenceEquals(originalSlider.Style, sensitivity.Style));
+                Assert.True(ReferenceEquals(originalSlider.Style, activeSegments.Style));
+                Assert.False(SettingsGlass.GetUseSimpleControlChrome(sensitivity));
+                Assert.False(SettingsGlass.GetUseSimpleControlChrome(activeSegments));
+                var appearanceFooter = (System.Windows.Controls.Border)window.FindName("SettingsActionsFooter");
+                var appearanceActions = ((System.Windows.Controls.Panel)appearanceFooter.Child).Children;
+                var atmosphereApply = (System.Windows.Controls.Button)window.FindName("ApplyAtmosphereButton");
+                var atmospherePreview = (System.Windows.Controls.Button)window.FindName("EdgePreviewButton");
+                Assert.True(ReferenceEquals(((System.Windows.Controls.Button)appearanceActions[2]).Style, atmosphereApply.Style));
+                Assert.True(ReferenceEquals(((System.Windows.Controls.Button)appearanceActions[0]).Style, atmospherePreview.Style));
+                sensitivity.Value = 82;
+                animation.SelectedValue = "Pulse";
+                Assert.Equal(System.Windows.Visibility.Visible, ((System.Windows.FrameworkElement)window.FindName("EdgeFadeRow")).Visibility);
+                Assert.True(window.FindName("EdgeSpeed") == null && window.FindName("EdgeBeat") == null &&
+                    window.FindName("EdgeBrightness") == null && window.FindName("EdgeWidth") == null &&
+                    window.FindName("EdgeTrail") == null);
+                fade.Value = 720;
+                animation.SelectedValue = "Segments";
+                Assert.Equal(System.Windows.Visibility.Visible, ((System.Windows.FrameworkElement)window.FindName("EdgeSegmentsRow")).Visibility);
+                Assert.Equal(8d, activeSegments.Maximum);
+                activeSegments.Value = 7;
+                totalSegments.Value = 5;
+                Assert.Equal(5d, activeSegments.Value);
+                activeSegments.Value = 3;
+                animation.SelectedValue = "Orbit";
+                Assert.Equal(82d, sensitivity.Value);
+                ((SettingsSegmentSelector)window.FindName("EdgeColorSource")).SelectedValue = "Preset";
+                ((System.Windows.Controls.ComboBox)window.FindName("EdgePalette")).SelectedValue = "Rainbow";
+                ((SettingsSegmentSelector)window.FindName("EdgeColorMode")).SelectedValue = "Solid";
+                Click("ApplyAtmosphereButton");
+
+                Assert.True(saved != null && saved.FullscreenStageEdgeLights);
+                Assert.Equal(82d, saved.DeepClone().FullscreenStageEdgeLightOptions.BeatSensitivity);
+                Assert.Equal(720d, saved.FullscreenStageEdgeLightOptions.Pulse.FadeMilliseconds);
+                Assert.Equal(3d, saved.DeepClone().FullscreenStageEdgeLightOptions.Segments.ActiveSegmentCount);
+                Assert.Equal(StageEdgeAnimation.Orbit, saved.DeepClone().FullscreenStageEdgeLightOptions.Animation);
+                Assert.Equal(StageEdgePalette.Rainbow, saved.FullscreenStageEdgeLightOptions.Preset);
+                var colors = saved.FullscreenStageEdgeLightOptions.ResolveColors(null);
+                Assert.Equal(1, colors.Length);
+                var rainbow = saved.FullscreenStageEdgeLightOptions;
+                rainbow.ColorMode = StageEdgeColorMode.Gradient;
+                Assert.True(rainbow.ResolveColors(null).Distinct().Count() >= 7);
+                Assert.True(host.Resolve(ordinary, saved) == null);
+                Assert.Equal(VogueProjectionRenderer.EffectId, host.Resolve(super, saved)?.Id);
+                Assert.Equal((bool?)true, saved.DeepClone().FullscreenSuperEasterEggsEnabled);
+
+                window.ApplyCommittedSettings(saved);
+                Click("AtmosphereButton");
+                ordinaryCheck.IsChecked = true;
+                Click("AtmosphereCloseButton");
+                Click("AtmosphereButton");
+                Assert.True(ordinaryCheck.IsChecked == false);
+                Assert.True(superCheck.IsChecked == true);
+            }
+        }
+
+        static void FullscreenEdgeAnimationsRender()
+        {
+            const int width = 640;
+            const int height = 360;
+            using (var host = new System.Windows.Interop.HwndSource(
+                new System.Windows.Interop.HwndSourceParameters("Edge light fixture")
+                { Width = width * 2, Height = height * 2, WindowStyle = unchecked((int)0x80000000) }))
+            using (var lights = new StageEdgeLights
+            {
+                Width = width, Height = height,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                VerticalAlignment = System.Windows.VerticalAlignment.Top
+            })
+            {
+                host.RootVisual = lights;
+                lights.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                Assert.True(lights.IsLoaded);
+                var settings = new OverlayPlacementSettings { FullscreenStageEdgeLights = true };
+                var options = settings.FullscreenStageEdgeLightOptions;
+                options.ColorSource = StageEdgeColorSource.Custom;
+                options.FirstColor = "#FF3300";
+                options.SecondColor = "#0066FF";
+                var colors = options.ResolveColors(null);
+                Assert.Equal(System.Windows.Media.Color.FromRgb(255, 51, 0), colors[0]);
+                lights.SetColors(colors);
+                var frames = new List<byte[]>();
+                var tick = typeof(StageEdgeLights).GetMethod("OnRendering",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                foreach (StageEdgeAnimation style in Enum.GetValues(typeof(StageEdgeAnimation)))
+                {
+                    lights.Clear();
+                    options.Animation = style;
+                    lights.Configure(settings);
+                    lights.SetPreview(true);
+                    tick.Invoke(lights, new object[] { lights, EventArgs.Empty });
+                    var frame = RenderPixels(lights, width, height);
+                    byte Alpha(int x, int y) => frame[(y * width + x) * 4 + 3];
+                    if (style == StageEdgeAnimation.Segments)
+                    {
+                        Assert.True(Alpha(125, 1) > 2);
+                        Assert.Equal((byte)0, Alpha(375, 1));
+                    }
+                    else
+                    {
+                        Assert.True(Alpha(width / 2, 1) > 2 && Alpha(width / 2, height - 2) > 2);
+                        Assert.True(Alpha(1, height / 2) > 2 && Alpha(width - 2, height / 2) > 2);
+                    }
+                    Assert.Equal((byte)0, Alpha(width / 2, height / 2));
+                    Assert.False(frames.Any(previous => previous.SequenceEqual(frame)));
+                    frames.Add(frame);
+                }
+                settings.FullscreenReduceMotion = true;
+                lights.Configure(settings);
+                Assert.False(lights.Enabled);
+                Assert.False(RenderPixels(lights, width, height).Any(value => value != 0));
+
+                settings.FullscreenReduceMotion = false;
+                lights.Configure(settings);
+                void SendSample(double bass, double transient) => lights.SetAudio(new AudioEnergySnapshot
+                {
+                    IsAvailable = true, Bass = bass, Loudness = bass, Transient = transient,
+                    SampleTimestamp = System.Diagnostics.Stopwatch.GetTimestamp()
+                });
+                SendSample(.8, .9);
+                tick.Invoke(lights, new object[] { lights, EventArgs.Empty });
+                var firstBeat = RenderPixels(lights, width, height);
+                Assert.True(firstBeat[(width + 125) * 4 + 3] > 2);
+                Assert.Equal((byte)0, firstBeat[(width + 375) * 4 + 3]);
+                System.Threading.Thread.Sleep(360);
+                SendSample(.03, 0);
+                tick.Invoke(lights, new object[] { lights, EventArgs.Empty });
+                var betweenBeats = RenderPixels(lights, width, height);
+                Assert.Equal((byte)0, betweenBeats[(width + 375) * 4 + 3]);
+                SendSample(.8, .9);
+                System.Threading.Thread.Sleep(18);
+                tick.Invoke(lights, new object[] { lights, EventArgs.Empty });
+                var secondBeat = RenderPixels(lights, width, height);
+                Assert.True(secondBeat[(width + 375) * 4 + 3] > secondBeat[(width + 125) * 4 + 3]);
+                lights.SetAudio(null);
+                System.Threading.Thread.Sleep(850);
+                tick.Invoke(lights, new object[] { lights, EventArgs.Empty });
+                Assert.False(RenderPixels(lights, width, height).Any(value => value != 0));
+
+                options.BeatSensitivity = 0;
+                lights.Clear();
+                lights.Configure(settings);
+                SendSample(.025, .16);
+                tick.Invoke(lights, new object[] { lights, EventArgs.Empty });
+                Assert.False(RenderPixels(lights, width, height).Any(value => value != 0));
+                options.BeatSensitivity = 100;
+                lights.Clear();
+                lights.Configure(settings);
+                SendSample(.025, .16);
+                tick.Invoke(lights, new object[] { lights, EventArgs.Empty });
+                Assert.True(RenderPixels(lights, width, height).Any(value => value != 0));
+                lights.Clear();
+                options.Segments.ActiveSegmentCount = 2;
+                lights.Configure(settings);
+                SendSample(.8, .9);
+                tick.Invoke(lights, new object[] { lights, EventArgs.Empty });
+                var twoActive = RenderPixels(lights, width, height);
+                Assert.True(twoActive[(width + 125) * 4 + 3] > 2);
+                Assert.True(twoActive[(width + 375) * 4 + 3] > 2);
+                Assert.Equal((byte)0, twoActive[(width + 625) * 4 + 3]);
+            }
+        }
+
+        static void FullscreenSlidersShareClearGlassLens()
+        {
+            using (var window = new FullscreenLyricsWindow(new OverlayPlacementSettings()))
+            {
+                var thumbTemplate = window.FindResource("RefractionThumbTemplate");
+                foreach (var name in new[] { "ProgressSlider", "VolumeSlider", "EdgeSensitivity" })
+                {
+                    var slider = (RefractionSlider)window.FindName(name);
+                    slider.ApplyTemplate();
+                    if (slider.AllowTrackDrag)
+                        slider.Template = (System.Windows.Controls.ControlTemplate)window.FindResource("RefractionSliderTemplate");
+                    slider.ApplyTemplate();
+                    var track = (System.Windows.Controls.Primitives.Track)slider.Template.FindName("PART_Track", slider);
+                    Assert.True(ReferenceEquals(thumbTemplate, track.Thumb.Template));
+                }
+                var clear = new SettingsGlassBackdrop.FrostedSample(0);
+                var diffuse = new SettingsGlassBackdrop.FrostedSample(5);
+                var clearScene = (System.Windows.Media.DrawingVisual)System.Windows.Media.VisualTreeHelper.GetChild(clear.Visual, 0);
+                var diffuseScene = (System.Windows.Media.DrawingVisual)System.Windows.Media.VisualTreeHelper.GetChild(diffuse.Visual, 0);
+                Assert.True(clearScene.Effect == null && diffuseScene.Effect is System.Windows.Media.Effects.BlurEffect);
+            }
+        }
+
+        static void SwitchMaterialFadesToWhite()
+        {
+            var effect = new SettingsGlassEffect();
+            var constants = (System.Windows.DependencyProperty[])typeof(SettingsGlassEffect).GetField("Constants",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+            var tint = SettingsGlassBackdrop.Tint(true);
+            var white = System.Windows.Media.Colors.White;
+            effect.SetCapsuleMaterial(true, tint, white, 1);
+            var glassColor = (System.Windows.Media.Media3D.Point4D)effect.GetValue(constants[3]);
+            effect.SetCapsuleMaterial(true, tint, white, 0.5);
+            var halfwayColor = (System.Windows.Media.Media3D.Point4D)effect.GetValue(constants[3]);
+            var halfwayOptics = (System.Windows.Media.Media3D.Point4D)effect.GetValue(constants[7]);
+            effect.SetCapsuleMaterial(true, tint, white, 0);
+            var restingColor = (System.Windows.Media.Media3D.Point4D)effect.GetValue(constants[3]);
+            var restingOptics = (System.Windows.Media.Media3D.Point4D)effect.GetValue(constants[7]);
+            Assert.True(glassColor.X < halfwayColor.X && halfwayColor.X < restingColor.X);
+            Assert.Equal(1d, restingColor.X);
+            Assert.Equal(0.29d, halfwayOptics.Z);
+            Assert.Equal(0d, restingOptics.Z);
+        }
+
         static void FullscreenShortcutDefaultsPersistsAndToggles()
         {
             var settings = new OverlayPlacementSettings();
@@ -1022,7 +1716,9 @@ namespace LyricHover.Tests
         {
             var root = GetSolutionRoot();
             var xaml = File.ReadAllText(Path.Combine(root, "LyricHover.App", "Fullscreen", "FullscreenLyricsWindow.xaml"));
-            Assert.False(xaml.Contains("%"));
+            Assert.False(System.Xml.Linq.XDocument.Parse(xaml).Descendants()
+                .SelectMany(element => element.Attributes())
+                .Any(attribute => attribute.Name.LocalName != "Text" && attribute.Value.Contains("%")));
             Assert.True(xaml.Contains("ResizeMode=\"NoResize\""));
             Assert.True(xaml.Contains("Opacity=\"0\""));
             Assert.True(xaml.Contains("<local:LowResolutionAmbientBackgroundControl"));
@@ -1147,6 +1843,16 @@ namespace LyricHover.Tests
                 TimeSpan.FromSeconds(30), received, received.AddMilliseconds(1250), true, TimeSpan.FromSeconds(180)
             });
             Assert.Equal(TimeSpan.FromMilliseconds(31250), projected);
+            var justBeforeRefreshCap = (TimeSpan)projection.Invoke(null, new object[]
+            {
+                TimeSpan.FromSeconds(30), received, received.AddMilliseconds(4999), true, TimeSpan.FromSeconds(180)
+            });
+            var stalled = (TimeSpan)projection.Invoke(null, new object[]
+            {
+                TimeSpan.FromSeconds(30), received, received.AddSeconds(6), true, TimeSpan.FromSeconds(180)
+            });
+            Assert.Equal(TimeSpan.FromMilliseconds(34999), justBeforeRefreshCap);
+            Assert.Equal(TimeSpan.FromSeconds(35), stalled);
             var paused = (TimeSpan)projection.Invoke(null, new object[]
             {
                 TimeSpan.FromSeconds(30), received, received.AddSeconds(2), false, TimeSpan.FromSeconds(180)
@@ -3600,7 +4306,7 @@ namespace LyricHover.Tests
             Assert.False(aboutPanel.Contains("x:Name=\"AboutFeedbackRow\""));
             Assert.True(xaml.Contains("x:Name=\"AboutTutorialRow\""));
             Assert.False(aboutPanel.Contains("Style=\"{StaticResource AboutActionRowButtonStyle}\""));
-            Assert.Equal(3, CountOccurrences(aboutPanel, "Style=\"{StaticResource TextLinkButtonStyle}\""));
+            Assert.Equal(3, CountOccurrences(aboutPanel, "<Hyperlink Click="));
             Assert.Equal(1, CountOccurrences(aboutPanel, "Click=\"OpenWebsiteAboutRow_Click\""));
             Assert.True(xaml.Contains("Property=\"IsKeyboardFocused\" Value=\"True\""));
             Assert.Equal(1, CountOccurrences(aboutPanel, "Click=\"OpenGitHubAboutRow_Click\""));
@@ -3619,8 +4325,8 @@ namespace LyricHover.Tests
             Assert.True(xaml.Contains("Text=\"打开 GitHub\""));
             Assert.True(source.Contains("https://lyric-island.top/"));
             Assert.True(source.Contains("OpenWebsiteAboutRow_Click"));
-            Assert.True(xaml.Contains("x:Name=\"OpenGitHubLinkArrow\""));
-            Assert.True(xaml.Contains("Data=\"M1,11 L11,1 M4,1 H11 V8\""));
+            Assert.False(aboutPanel.Contains("x:Name=\"OpenGitHubLinkArrow\""));
+            Assert.False(aboutPanel.Contains("Style=\"{StaticResource TextLinkButtonStyle}\""));
             Assert.False(xaml.Contains("↗"));
             Assert.True(xaml.Contains("Text=\"重新开始教学\""));
             Assert.False(xaml.Contains("x:Key=\"SettingsTextLinkStyle\""));
@@ -4305,7 +5011,10 @@ namespace LyricHover.Tests
                 "<VersionPrefix>(?<version>\\d+\\.\\d+\\.\\d+)</VersionPrefix>");
             Assert.True(versionMatch.Success);
             Assert.Equal("v" + versionMatch.Groups["version"].Value, ProductVersion.DisplayVersionNumber);
-            Assert.Equal("Beta", ProductVersion.DisplayVersionChannel);
+            var suffix = System.Xml.Linq.XDocument.Parse(props).Descendants("VersionSuffix").Single().Value.Trim();
+            var informationalVersion = versionMatch.Groups["version"].Value +
+                (suffix.Length == 0 ? string.Empty : "-" + suffix);
+            Assert.Equal(ProductVersion.FormatDisplayVersion(informationalVersion), ProductVersion.DisplayVersion);
         }
 
         static void ReleaseVersionHasOneSourceAndAutoIncrements()
@@ -4322,11 +5031,13 @@ namespace LyricHover.Tests
             Assert.True(versionMatch.Success);
             // The version is driven by the shared props file. Patch releases remain automatic,
             // while an explicit target supports intentional minor or major release boundaries.
-            Assert.Equal("3", versionMatch.Groups["major"].Value);
+            Assert.True(int.Parse(versionMatch.Groups["major"].Value) > 0);
             Assert.True(int.Parse(versionMatch.Groups["minor"].Value) >= 0);
             Assert.True(int.Parse(versionMatch.Groups["patch"].Value) >= 0);
-            Assert.True(props.Contains("<VersionSuffix>beta</VersionSuffix>"));
-            Assert.True(props.Contains("<Version>$(VersionPrefix)-$(VersionSuffix)</Version>"));
+            var versionProperties = System.Xml.Linq.XDocument.Parse(props).Descendants("Version").ToArray();
+            Assert.True(versionProperties.Any(version => version.Value == "$(VersionPrefix)" && version.Attribute("Condition") == null));
+            Assert.True(versionProperties.Any(version => version.Value == "$(VersionPrefix)-$(VersionSuffix)" &&
+                (string)version.Attribute("Condition") == "'$(VersionSuffix)' != ''"));
             Assert.True(props.Contains("<AssemblyVersion>$(VersionPrefix).0</AssemblyVersion>"));
             Assert.True(props.Contains("<FileVersion>$(VersionPrefix).0</FileVersion>"));
             Assert.False(appProject.Contains("<Version>"));
@@ -4438,7 +5149,9 @@ namespace LyricHover.Tests
             var patch = int.Parse(versionMatch.Groups["patch"].Value);
             var prefix = major + "." + minor + "." + patch;
 
-            Assert.Equal(ProductVersion.FormatDisplayVersion(prefix + "-" + labelMatch.Groups["label"].Value.Trim()), ProductVersion.DisplayVersion);
+            var label = labelMatch.Groups["label"].Value.Trim();
+            Assert.Equal(ProductVersion.FormatDisplayVersion(prefix + (label.Length == 0 ? "" : "-" + label)),
+                ProductVersion.DisplayVersion);
             Assert.Equal(new Version(major, minor, patch, 0), coreAssembly.GetName().Version);
             Assert.Equal(prefix + ".0", FileVersionInfo.GetVersionInfo(coreAssembly.Location).FileVersion);
             Assert.True(buildScript.Contains("$packageVersion = \"$productVersion.0\""));
@@ -5913,6 +6626,7 @@ namespace LyricHover.Tests
             var settings = File.ReadAllText(Path.Combine(root, "LyricHover.App", "PlacementSettingsWindow.xaml"));
             var information = File.ReadAllText(Path.Combine(root, "LyricHover.App", "InformationDialog.xaml"));
             var supporterConfirmation = File.ReadAllText(Path.Combine(root, "LyricHover.App", "SupporterBadgeImprintConfirmationWindow.xaml"));
+            var switches = File.ReadAllText(Path.Combine(root, "LyricHover.App", "SettingsSwitchResources.xaml"));
             var settingsSurfaces = string.Join("\n", settings, information, supporterConfirmation);
             var settingsDialogs = string.Join("\n", information, supporterConfirmation);
 
@@ -5925,8 +6639,9 @@ namespace LyricHover.Tests
             Assert.True(app.Contains("ResourceDictionary Source=\"CornerRadiusResources.xaml\""));
             Assert.Equal(3, CountOccurrences(settingsSurfaces, "ResourceDictionary Source=\"CornerRadiusResources.xaml\""));
             Assert.False(settings.Contains("RadiusPill"));
-            Assert.True(settings.Contains("CornerRadius=\"{StaticResource RadiusToggleTrack}\""));
-            Assert.True(settings.Contains("CornerRadius=\"{StaticResource RadiusToggleKnob}\""));
+            Assert.True(settings.Contains("ResourceDictionary Source=\"SettingsSwitchResources.xaml\""));
+            Assert.True(switches.Contains("CornerRadius=\"{StaticResource RadiusToggleTrack}\""));
+            Assert.True(switches.Contains("CornerRadius=\"{StaticResource RadiusToggleKnob}\""));
             Assert.True(settings.Contains("CornerRadius=\"{StaticResource RadiusSliderThumb}\""));
             Assert.True(settings.Contains("CornerRadius=\"{StaticResource RadiusPreviewIsland}\""));
             Assert.True(settings.Contains("CornerRadius=\"{StaticResource RadiusPreviewBar}\""));
@@ -6343,6 +7058,66 @@ namespace LyricHover.Tests
             Assert.True(main.Contains("settingsWindowHoverSuppressed || moduleDragActive"));
             Assert.True(main.Contains("SetSettingsWindowHoverSuppressed"));
             Assert.True(main.Contains("IsStartupHintActive() || settingsWindow != null"));
+        }
+
+        static void SettingsSidebarDragSelectsNearestRow()
+        {
+            var window = new PlacementSettingsWindow(null, new OverlayPlacementSettings(), settings => settings);
+            try
+            {
+                var root = (System.Windows.FrameworkElement)window.Content;
+                root.Measure(new System.Windows.Size(1040, 720));
+                root.Arrange(new System.Windows.Rect(0, 0, 1040, 720));
+                var general = (System.Windows.Controls.RadioButton)window.FindName("LyricsSectionButton");
+                var layout = (System.Windows.Controls.RadioButton)window.FindName("LayoutSectionButton");
+                var about = (System.Windows.Controls.RadioButton)window.FindName("AboutSectionButton");
+                var support = (System.Windows.Controls.RadioButton)window.FindName("SupportSectionButton");
+                var capsule = (SettingsGlassChrome)window.FindName("SidebarSelectionCapsule");
+                var host = (System.Windows.FrameworkElement)window.FindName("SidebarNavigationHost");
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                void Invoke(string method, params object[] args) =>
+                    typeof(PlacementSettingsWindow).GetMethod(method, flags).Invoke(window, args);
+                Assert.True(general.ActualHeight > 0 && general.IsChecked == true);
+                Assert.Equal(SettingsGlassShape.SidebarCapsule, capsule.Shape);
+                var translation = (System.Windows.Media.TranslateTransform)window.FindName("SidebarSelectionTranslation");
+                var aboutY = about.TranslatePoint(new System.Windows.Point(), host).Y;
+                Invoke("BeginSidebarDrag", general);
+                Invoke("MoveSidebarDrag", 10000d);
+                Assert.Equal(aboutY, translation.Y);
+                Assert.True(general.IsChecked == true && about.IsChecked != true);
+                Invoke("CompleteSidebarDrag", true);
+                Assert.True(about.IsChecked == true && support.IsChecked != true);
+                Assert.Equal(0d, capsule.Lens);
+
+                Invoke("BeginSidebarDrag", about);
+                Invoke("MoveSidebarDrag", -10000d);
+                Invoke("CompleteSidebarDrag", false);
+                Assert.True(about.IsChecked == true);
+
+                typeof(System.Windows.Controls.RadioButton).GetMethod("OnClick", flags).Invoke(layout, null);
+                Assert.True(layout.IsChecked == true);
+
+                // Connect the arranged settings content to WPF so the capsule samples live row visuals.
+                window.Content = null;
+                using (var source = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("Settings sidebar fixture")
+                { Width = 1560, Height = 1080, WindowStyle = unchecked((int)0x80000000) }))
+                {
+                    source.RootVisual = root;
+                    root.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    SettingsGlass.SetEnabled(root, true);
+                    Invoke("UpdateSidebarSelectionCapsule", false);
+                    RenderPixels(root, 1040, 720);
+                    if (SettingsGlassEffect.IsSupported)
+                    {
+                        var ink = (System.Windows.Media.DrawingVisual)typeof(SettingsGlassChrome).GetField("segmentInk", flags).GetValue(capsule);
+                        bool SamplesRow(System.Windows.Media.Drawing drawing) =>
+                            drawing is System.Windows.Media.GeometryDrawing geometry && geometry.Brush is System.Windows.Media.VisualBrush ||
+                            drawing is System.Windows.Media.DrawingGroup group && group.Children.Any(SamplesRow);
+                        Assert.True(SamplesRow(ink?.Drawing));
+                    }
+                }
+            }
+            finally { window.Close(); }
         }
 
         static void SettingsNavigationFollowsAppleDensityAndPriority()

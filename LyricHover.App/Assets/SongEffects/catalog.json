@@ -2,6 +2,98 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "lady-gaga-poker-face-chess",
+      "match": {
+        "artistAliases": ["Lady Gaga", "LadyGaga"],
+        "titleBase": "Poker Face",
+        "allowVersionSuffixes": false,
+        "minimumDurationSeconds": 234,
+        "maximumDurationSeconds": 240
+      },
+      "effect": {
+        "type": "poker-face-chess",
+        "assets": [],
+        "colors": ["#080608", "#AA142E", "#EEE7DF"],
+        "minSize": 1,
+        "maxSize": 1,
+        "count1080p": 1,
+        "count1440p": 1,
+        "count4k": 1,
+        "minOpacity": 0,
+        "maxOpacity": 1,
+        "lyricsOpacityMultiplier": 0.35,
+        "currentLineOpacityMultiplier": 0.2
+      }
+    },
+    {
+      "id": "madonna-vogue-projection",
+      "match": {
+        "artistAliases": ["Madonna"],
+        "titleBase": "Vogue",
+        "allowVersionSuffixes": false,
+        "minimumDurationSeconds": 314,
+        "maximumDurationSeconds": 319
+      },
+      "effect": {
+        "type": "vogue-projection",
+        "assets": ["vogue-editorial.png", "vogue-editorial-detail.png", "vogue-projection.json"],
+        "colors": ["#141414", "#EEEEEE"],
+        "minSize": 1,
+        "maxSize": 1,
+        "count1080p": 1,
+        "count1440p": 1,
+        "count4k": 1,
+        "minOpacity": 0,
+        "maxOpacity": 0.94,
+        "lyricsOpacityMultiplier": 0.28,
+        "currentLineOpacityMultiplier": 0.12
+      }
+    },
+    {
+      "id": "taylor-swift-lover-clouds",
+      "match": {
+        "artistAliases": ["Taylor Swift"],
+        "titleBase": "Lover",
+        "allowVersionSuffixes": false
+      },
+      "effect": {
+        "type": "lover-clouds",
+        "assets": ["lover-sky.png", "lover-cloud-veil.png"],
+        "colors": ["#507CA6", "#B68DAF", "#DEA39D"],
+        "minSize": 1,
+        "maxSize": 1,
+        "count1080p": 1,
+        "count1440p": 1,
+        "count4k": 1,
+        "minOpacity": 0,
+        "maxOpacity": 1,
+        "lyricsOpacityMultiplier": 0.48,
+        "currentLineOpacityMultiplier": 0.4
+      }
+    },
+    {
+      "id": "taylor-swift-calm-down-pool",
+      "match": {
+        "artistAliases": ["Taylor Swift", "泰勒·斯威夫特"],
+        "titleBase": "You Need to Calm Down",
+        "allowVersionSuffixes": false
+      },
+      "effect": {
+        "type": "calm-down-pool",
+        "assets": [],
+        "colors": ["#8CE8CF", "#FFE273", "#F77796"],
+        "minSize": 1,
+        "maxSize": 1,
+        "count1080p": 1,
+        "count1440p": 1,
+        "count4k": 1,
+        "minOpacity": 0,
+        "maxOpacity": 1,
+        "lyricsOpacityMultiplier": 0.6,
+        "currentLineOpacityMultiplier": 0.4
+      }
+    },
+    {
       "id": "taylor-swift-all-too-well-maple-leaves",
       "match": {
         "artistAliases": ["Taylor Swift"],

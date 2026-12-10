@@ -5,25 +5,28 @@
              Height="48">
     <Grid Margin="4,0,10,0" VerticalAlignment="Center">
         <Grid.RowDefinitions>
-            <RowDefinition Height="20" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Grid x:Name="TitleViewport"
-              Grid.Row="0"
-              ClipToBounds="True">
-            <TextBlock x:Name="TitleText"
-                       HorizontalAlignment="Left"
-                       VerticalAlignment="Center"
-                       FontFamily="Microsoft YaHei UI"
-                       FontSize="13"
-                       FontWeight="SemiBold"
-                       Foreground="White"
-                       TextWrapping="NoWrap">
-                <TextBlock.RenderTransform>
-                    <TranslateTransform x:Name="TitleTextTransform" />
-                </TextBlock.RenderTransform>
-            </TextBlock>
-        </Grid>
+        <!-- Canvas arranges the full title width and clips only at the viewport edges. -->
+        <Canvas x:Name="TitleViewport"
+                Grid.Row="0"
+                Height="20"
+                ClipToBounds="True">
+            <Border Height="{Binding Height, ElementName=TitleViewport}">
+                <TextBlock x:Name="TitleText"
+                           VerticalAlignment="Center"
+                           FontFamily="Microsoft YaHei UI"
+                           FontSize="13"
+                           FontWeight="SemiBold"
+                           Foreground="White"
+                           TextWrapping="NoWrap">
+                    <TextBlock.RenderTransform>
+                        <TranslateTransform x:Name="TitleTextTransform" />
+                    </TextBlock.RenderTransform>
+                </TextBlock>
+            </Border>
+        </Canvas>
         <TextBlock x:Name="ArtistText"
                    Grid.Row="1"
                    Margin="0,2,0,0"

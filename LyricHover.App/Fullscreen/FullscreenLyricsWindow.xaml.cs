@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -36,6 +37,13 @@ namespace LyricHover.App.Fullscreen
         // compensates for SMTC delivery, UI scheduling and the easing interval. The
         // progress bar continues to use the unmodified media position.
         private static readonly TimeSpan LyricVisualLead = TimeSpan.FromMilliseconds(380);
+        private static readonly TimeSpan SongSceneFadeDuration = TimeSpan.FromMilliseconds(540);
+        private static readonly Geometry LoverSignature = Geometry.Parse(
+            "M 2,31 C 9,29 17,23 21,14 C 25,6 25,0 21,1 C 16,2 15,14 13,22 C 11,30 11,35 17,34 " +
+            "C 23,33 26,29 31,25 C 34,21 38,20 39,24 C 41,29 34,35 31,32 C 28,29 33,23 36,22 C 38,28 43,29 47,25 " +
+            "C 45,28 45,33 48,33 C 52,32 55,27 57,22 C 54,29 60,29 64,26 C 68,23 67,20 64,23 C 57,29 61,35 67,32 " +
+            "C 71,30 74,26 77,22 C 75,24 73,29 73,32 C 75,28 78,23 81,23 C 85,24 88,24 92,20 C 96,15 96,12 93,12 " +
+            "C 89,13 90,17 94,18 C 100,20 108,14 114,9 M 20,40 C 43,37 74,36 100,32");
 
         private readonly AlbumThemeExtractor themeExtractor = new AlbumThemeExtractor();
         private readonly ArtworkEnhancer artworkEnhancer = new ArtworkEnhancer();
@@ -56,10 +64,12 @@ namespace LyricHover.App.Fullscreen
         private TimedLyrics renderedLyrics;
         private string renderedTrackKey = string.Empty;
         private string renderedArtworkKey = string.Empty;
+        private AlbumThemePalette albumPaletteOverride;
         private string previousTrackArtworkKey = string.Empty;
         private string acceptedSmtcArtworkKey = string.Empty;
         private string onlineArtworkRequestKey = string.Empty;
         private byte[] lastObservedArtworkBytes;
+        private BitmapSource originalFullscreenArtwork;
         private string lastObservedArtworkKey = string.Empty;
         private int currentLineIndex = -1;
         private int centeredLineIndex = -1;
@@ -82,6 +92,7 @@ namespace LyricHover.App.Fullscreen
         private DateTime presentationReceivedUtc = DateTime.UtcNow;
         private bool progressRenderingSubscribed;
         private bool settingsPanelOpen;
+        private bool settingsDraftChanged;
         private double manualScrollTarget;
         private DateTime manualScrollLastTickUtc = DateTime.UtcNow;
 
@@ -95,6 +106,20 @@ namespace LyricHover.App.Fullscreen
         {
             InitializeComponent();
             songEffectHost = new FullscreenSongEffectHost(SongEffectLayer);
+            PrimarySizeSlider.ValueChanged += SettingControl_Changed;
+            TranslationSizeSlider.ValueChanged += SettingControl_Changed;
+            LineHeightSlider.ValueChanged += SettingControl_Changed;
+            SettingsGlass.SetDark(SettingsPanel, true);
+            SettingsGlass.SetUseSimpleControlChrome(SettingsPanel, true);
+            SettingsPanel.SetPanelBackdrop(AmbientBackground, alreadyDiffuse: true);
+            SettingsGlass.SetDark(AtmospherePanel, true);
+            AtmospherePanel.SetPanelBackdrop(AmbientBackground, alreadyDiffuse: true);
+            foreach (var slider in new[] { PrimarySizeSlider, TranslationSizeSlider, LineHeightSlider,
+                EdgeSensitivity, EdgeFade, EdgeWaves, EdgeSegmentCount, EdgeActiveSegmentCount, EdgeSegmentGap,
+                ProgressSlider, VolumeSlider })
+                SettingsGlass.SetBackdrop(slider, AmbientBackground);
+            foreach (var slider in new[] { ProgressSlider, VolumeSlider })
+                SettingsGlass.SetDark(slider, true);
             LyricsStack.RenderTransform = lyricsMotionTransform;
             ArtworkImage.Clip = artworkClip;
             ArtworkImage.SizeChanged += ArtworkImage_SizeChanged;
@@ -104,6 +129,8 @@ namespace LyricHover.App.Fullscreen
             PopulateFontChoices();
             LoadSettingsControls(draftSettings);
             ApplyVisualSettings(draftSettings, true);
+            new SettingsSwitchInteraction(checkBox => SettingsGlass.GetMotion(checkBox) && !loadingAtmosphere && !updatingSettings)
+                .Attach(new[] { ReduceMotionCheck, SongEasterEggsCheck, SuperEasterEggsCheck, StageEdgeLightsCheck });
             auxiliaryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
             auxiliaryTimer.Tick += (sender, args) => FadeAuxiliaryControls(false);
             followResumeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
@@ -129,6 +156,11 @@ namespace LyricHover.App.Fullscreen
             LyricsScroll.PreviewMouseWheel += LyricsScroll_PreviewMouseWheel;
             LyricsScroll.PreviewMouseDown += (sender, args) => BeginManualBrowsing();
             Loaded += Window_Loaded;
+            IsVisibleChanged += (sender, args) =>
+            {
+                if (!IsVisible) ClearSongSceneTransition();
+                UpdateSongEffectSafeAreas();
+            };
             ContentRendered += Window_ContentRendered;
             Closing += Window_Closing;
             Closed += (sender, args) => Dispose();
@@ -138,11 +170,19 @@ namespace LyricHover.App.Fullscreen
         public void Present(FullscreenLyricsPresentation value)
         {
             if (disposed) return;
+            var nextEffect = songEffectHost.Resolve(value?.Session, draftSettings);
+            var nextScene = GetSongSceneId(nextEffect?.Id);
+            var requestedScene = GetSongSceneId(songEffectHost.RequestedEffectId);
+            var activeScene = GetSongSceneId(songEffectHost.ActiveEffectId);
+            var previousScene = nextScene != requestedScene && nextScene != activeScene &&
+                presentation.Session != null && CanFadeSongScene ? CaptureSongScene() : null;
             presentation = value ?? new FullscreenLyricsPresentation();
             presentationReceivedUtc = DateTime.UtcNow;
             var session = presentation.Session;
             TitleText.Text = string.IsNullOrWhiteSpace(session?.Title) ? "等待播放" : session.Title;
-            ArtistAlbumText.Text = FormatArtistAlbum(session);
+            var loverArtist = SongEffectCatalog.GetLoverAlbumArtist(session);
+            ArtistAlbumText.Text = loverArtist ?? FormatArtistAlbum(session);
+            LoverAlbumMark.Visibility = loverArtist != null ? Visibility.Visible : Visibility.Collapsed;
             var effectiveDuration = ResolveDuration(presentation);
             var duration = Math.Max(0, effectiveDuration.TotalSeconds);
             ProgressSlider.Maximum = Math.Max(1, duration);
@@ -168,7 +208,13 @@ namespace LyricHover.App.Fullscreen
                 trackChangedUtc = DateTime.UtcNow;
                 SetArtwork(null);
                 themeGeneration++;
-                AmbientBackground.TransitionTo(AlbumThemePalette.Default);
+                var nextAlbumPalette = loverArtist != null ? AlbumThemePalette.Lover : null;
+                if (nextAlbumPalette == null || !ReferenceEquals(nextAlbumPalette, albumPaletteOverride))
+                    AmbientBackground.TransitionTo(nextAlbumPalette ?? AlbumThemePalette.Default);
+                albumPaletteOverride = nextAlbumPalette;
+                StageLights.Clear();
+                StageLights.SetPreview(previewEdgeLights);
+                SetEdgeArtworkPalette(nextAlbumPalette);
             }
             AcceptArtworkWhenStable(trackKey, session?.ArtworkBytes);
 
@@ -180,7 +226,9 @@ namespace LyricHover.App.Fullscreen
             if (!ReferenceEquals(renderedLyrics, presentation.Lyrics)) BuildLyrics();
             UpdateLyricSeekAvailability(session?.Controls?.CanSeek == true);
             UpdateLyricsPosition();
-            UpdateSongEffect();
+            UpdateSongEffect(nextEffect);
+            if (previousScene != null && activeScene != GetSongSceneId(songEffectHost.ActiveEffectId))
+                FadePreviousSongScene(previousScene);
         }
 
         public void ApplyCommittedSettings(OverlayPlacementSettings settings)
@@ -188,8 +236,20 @@ namespace LyricHover.App.Fullscreen
             appliedSettings = (settings ?? new OverlayPlacementSettings()).DeepClone();
             appliedSettings.Normalize();
             draftSettings = appliedSettings.DeepClone();
+            settingsDraftChanged = false;
             LoadSettingsControls(draftSettings);
             ApplyVisualSettings(draftSettings, true);
+            if (atmosphereOpen) LoadAtmosphereControls();
+        }
+
+        internal void SetSettingsPowerSaving(bool enabled)
+        {
+            appliedSettings.EnablePowerSavingMode = enabled;
+            draftSettings.EnablePowerSavingMode = enabled;
+            SettingsGlass.Configure(SettingsPanel, enabled, draftSettings.FullscreenReduceMotion);
+            SettingsGlass.Configure(AtmospherePanel, enabled, draftSettings.FullscreenReduceMotion);
+            ConfigurePlaybackSliderGlass();
+            ConfigureStageLights();
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -346,19 +406,36 @@ namespace LyricHover.App.Fullscreen
             FontFallbackText.Text = missing.Count == 0 ? string.Empty : "字体不可用，已临时回退（仍保留原选择）：" + string.Join("、", missing.Distinct());
             FontFallbackText.Visibility = missing.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
 
-            var primaryChinese = new FontFamily(primaryChineseName);
-            var primaryEnglish = new FontFamily(primaryEnglishName);
-            var translationChinese = new FontFamily(translationChineseName);
-            var translationEnglish = translationChinese;
+            var useVogueFonts = songEffectHost?.ActiveEffectId == VogueProjectionRenderer.EffectId;
+            var usePokerFonts = songEffectHost?.ActiveEffectId == PokerFaceProjectionRenderer.EffectId;
+            var useSerifFonts = useVogueFonts || usePokerFonts;
+            var useLoverFonts = songEffectHost?.ActiveEffectId == LoverCloudRenderer.EffectId;
+            var usePoolFonts = songEffectHost?.ActiveEffectId == CalmDownPoolRenderer.EffectId;
+            var loverCues = useLoverFonts ? new LoverLyricCues(renderedLyrics, ResolveDuration(presentation).TotalSeconds) : null;
+            var primaryChinese = new FontFamily(useSerifFonts ? "SimSun, PMingLiU" : primaryChineseName);
+            var primaryEnglish = useLoverFonts ? LoverCloudRenderer.LyricFont :
+                new FontFamily(useSerifFonts ? "Georgia, Times New Roman" : usePoolFonts
+                    ? "Bahnschrift SemiCondensed, Segoe UI" : primaryEnglishName);
+            var translationChinese = useSerifFonts ? primaryChinese : new FontFamily(useLoverFonts
+                ? "Microsoft YaHei UI, Microsoft JhengHei UI, Segoe UI" : translationChineseName);
+            var translationEnglish = useSerifFonts ? primaryEnglish : useLoverFonts
+                ? new FontFamily("Segoe UI") : translationChinese;
+            if (useSerifFonts || useLoverFonts) FontFallbackText.Visibility = Visibility.Collapsed;
             foreach (var visual in lyricVisuals)
             {
                 visual.Primary.ChineseFontFamily = primaryChinese;
                 visual.Primary.EnglishFontFamily = primaryEnglish;
                 visual.Primary.FontSize = draftSettings.FullscreenPrimaryFontSize * 1.10;
-                visual.Primary.FontWeight = FontWeight.FromOpenTypeWeight(draftSettings.FullscreenPrimaryFontWeight);
+                visual.Primary.FontWeight = useLoverFonts ? FontWeights.Normal : usePoolFonts
+                    ? FontWeights.Bold : FontWeight.FromOpenTypeWeight(draftSettings.FullscreenPrimaryFontWeight);
                 visual.Primary.LineHeight = visual.Primary.FontSize * draftSettings.FullscreenLineHeightRatio;
+                ApplyLoverSignature(visual, loverCues?.GetSignatureIndex(visual.Line) ?? -1);
+                var wholeLine = loverCues?.IsBridgeLine(visual.Line) == true;
+                if (wholeLine != visual.WholeLineEmphasis) visual.WordTrackingPrepared = false;
+                visual.WholeLineEmphasis = wholeLine;
                 visual.Translation.FontFamily = translationEnglish;
                 visual.Translation.FontSize = draftSettings.FullscreenTranslationFontSize * 1.10;
+                if (useLoverFonts) visual.Translation.FontSize = Math.Min(visual.Translation.FontSize, visual.Primary.FontSize * .58);
                 visual.Translation.FontWeight = FontWeight.FromOpenTypeWeight(draftSettings.FullscreenTranslationFontWeight);
                 visual.Translation.LineHeight = visual.Translation.FontSize * draftSettings.FullscreenLineHeightRatio;
                 IslandAppearanceRendering.SetMixedText(visual.Translation, visual.Translation.Text, translationChinese, translationEnglish);
@@ -366,6 +443,47 @@ namespace LyricHover.App.Fullscreen
                     ? Visibility.Visible : Visibility.Collapsed;
             }
             QueueLyricRowMeasurement();
+        }
+
+        private static void ApplyLoverSignature(LyricVisual visual, int wordIndex)
+        {
+            if (visual.SignatureLine != null)
+            {
+                visual.ActiveContent.Children.Remove(visual.SignatureLine);
+                visual.SignatureLine = null;
+            }
+            visual.Primary.Visibility = wordIndex < 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (wordIndex < 0) return;
+
+            var fontSize = visual.Primary.FontSize;
+            var line = new TextBlock
+            {
+                FontFamily = visual.Primary.EnglishFontFamily,
+                FontSize = fontSize,
+                LineHeight = visual.Primary.LineHeight,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = Brushes.White
+            };
+            System.Windows.Automation.AutomationProperties.SetName(line, visual.Line.Text);
+            var signature = new System.Windows.Shapes.Path
+            {
+                Data = LoverSignature,
+                Width = fontSize * 2.55,
+                Height = fontSize * .95,
+                Stretch = Stretch.Uniform,
+                Stroke = Brushes.FloralWhite,
+                StrokeThickness = Math.Max(1.5, fontSize * .035),
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round
+            };
+            const int loverLength = 5;
+            if (wordIndex > 0) line.Inlines.Add(new Run(visual.Line.Text.Substring(0, wordIndex)));
+            line.Inlines.Add(new InlineUIContainer(signature) { BaselineAlignment = BaselineAlignment.Center });
+            var suffix = visual.Line.Text.Substring(wordIndex + loverLength);
+            if (suffix.Length > 0) line.Inlines.Add(new Run(suffix));
+            visual.SignatureLine = line;
+            visual.ActiveContent.Children.Insert(0, line);
         }
 
         private void QueueLyricRowMeasurement()
@@ -418,8 +536,8 @@ namespace LyricHover.App.Fullscreen
                 if (ApplyLyricEmphasis(visual, isCurrent)) lyricLayoutChanged = true;
                 if (isCurrent)
                 {
-                    var trackingLine = visual.Line.HasWordTiming ? visual.Line : null;
-                    visual.Primary.Present(visual.Line.Text, trackingLine, adjusted, playing, 0);
+                    var trackingLine = GetWordTrackingLine(visual);
+                    visual.Primary.Present(visual.Line.Text, trackingLine, adjusted, playing, visual.WholeLineEmphasis ? -1 : 0);
                     visual.WasTrackingCurrent = true;
                 }
                 else if (visual.WasTrackingCurrent)
@@ -427,8 +545,8 @@ namespace LyricHover.App.Fullscreen
                     // Keep the prepared timing map. Clearing the tracking line here
                     // forces wrapped-word geometry to be rebuilt at the next activation.
                     visual.Primary.Present(visual.Line.Text,
-                        visual.Line.HasWordTiming ? visual.Line : null,
-                        visual.Line.Timestamp, false, 0);
+                        GetWordTrackingLine(visual),
+                        visual.Line.Timestamp, false, visual.WholeLineEmphasis ? -1 : 0);
                     visual.WasTrackingCurrent = false;
                 }
                 var targetOpacity = isCurrent ? 1.0 : distance == 1 ? 0.34 : distance == 2 ? 0.20 : 0.12;
@@ -454,10 +572,13 @@ namespace LyricHover.App.Fullscreen
         {
             if (visual.WordTrackingPrepared) return;
             visual.Primary.Present(visual.Line.Text,
-                visual.Line.HasWordTiming ? visual.Line : null,
-                visual.Line.Timestamp, false, 0);
+                GetWordTrackingLine(visual),
+                visual.Line.Timestamp, false, visual.WholeLineEmphasis ? -1 : 0);
             visual.WordTrackingPrepared = true;
         }
+
+        private static LyricLine GetWordTrackingLine(LyricVisual visual) =>
+            visual.WholeLineEmphasis || visual.SignatureLine != null ? null : (visual.Line.HasWordTiming ? visual.Line : null);
 
 
         private TimeSpan GetProjectedMediaPosition()
@@ -514,7 +635,8 @@ namespace LyricHover.App.Fullscreen
             if (playing)
             {
                 var elapsed = nowUtc - receivedUtc;
-                if (elapsed > TimeSpan.Zero && elapsed < TimeSpan.FromSeconds(5)) position += elapsed;
+                if (elapsed > TimeSpan.Zero)
+                    position += elapsed < TimeSpan.FromSeconds(5) ? elapsed : TimeSpan.FromSeconds(5);
             }
             if (duration > TimeSpan.Zero && position > duration) position = duration;
             return position;
@@ -776,9 +898,11 @@ namespace LyricHover.App.Fullscreen
 
         private async Task UpdateThemeAsync(string trackKey, byte[] artwork, int generation)
         {
+            if (albumPaletteOverride != null) return;
             var palette = await themeExtractor.ExtractAsync(trackKey, artwork);
             if (disposed || generation != themeGeneration || !string.Equals(trackKey, renderedTrackKey, StringComparison.Ordinal)) return;
             AmbientBackground.TransitionTo(palette);
+            SetEdgeArtworkPalette(palette);
         }
 
         private void AcceptArtworkWhenStable(string trackKey, byte[] artwork)
@@ -835,7 +959,12 @@ namespace LyricHover.App.Fullscreen
 
         private void SetArtwork(byte[] bytes)
         {
-            if (bytes == null || bytes.Length == 0) { ArtworkImage.Source = null; return; }
+            originalFullscreenArtwork = null;
+            if (bytes == null || bytes.Length == 0)
+            {
+                ArtworkImage.Source = null;
+                return; // Present() updates the song effect after clearing the previous track.
+            }
             try
             {
                 var displayBytes = artworkEnhancer.Enhance(bytes);
@@ -848,44 +977,74 @@ namespace LyricHover.App.Fullscreen
                     image.StreamSource = stream;
                     image.EndInit();
                     image.Freeze();
-                    ArtworkImage.Source = image;
+                    originalFullscreenArtwork = image;
                 }
             }
-            catch { ArtworkImage.Source = null; }
+            catch { originalFullscreenArtwork = null; }
+            var scene = GetSongSceneId(songEffectHost?.ActiveEffectId);
+            ApplyArtworkAppearance(scene == VogueProjectionRenderer.EffectId || scene == PokerFaceProjectionRenderer.EffectId);
+            if (scene != null)
+                UpdateSongEffectSafeAreas();
+        }
+
+        private void ApplyArtworkAppearance(bool hideArtwork)
+        {
+            ArtworkFrame.Visibility = hideArtwork ? Visibility.Hidden : Visibility.Visible;
+            ArtworkImage.Source = hideArtwork ? null : originalFullscreenArtwork;
         }
 
         private void ApplyVisualSettings(OverlayPlacementSettings settings, bool rebuild)
         {
             draftSettings = settings.DeepClone();
             draftSettings.Normalize();
+            if (!CanFadeSongScene) ClearSongSceneTransition();
+            SettingsGlass.Configure(SettingsPanel, draftSettings.EnablePowerSavingMode,
+                draftSettings.FullscreenReduceMotion);
+            SettingsGlass.Configure(AtmospherePanel, draftSettings.EnablePowerSavingMode,
+                draftSettings.FullscreenReduceMotion);
+            ConfigurePlaybackSliderGlass();
             AmbientBackground.Configure(draftSettings);
+            ConfigureStageLights();
             TranslationButton.Opacity = draftSettings.FullscreenShowTranslation ? 1 : 0.52;
             EnsureAudioState();
             if (rebuild) ApplyTypography();
             UpdateSongEffect();
         }
 
+        private void ConfigurePlaybackSliderGlass()
+        {
+            SettingsGlass.Configure(ProgressSlider, draftSettings.EnablePowerSavingMode, draftSettings.FullscreenReduceMotion);
+            SettingsGlass.Configure(VolumeSlider, draftSettings.EnablePowerSavingMode, draftSettings.FullscreenReduceMotion);
+        }
+
         private void EnsureAudioState()
         {
-            var requested = draftSettings.FullscreenMotionMode == FullscreenMotionMode.AudioReactive &&
+            if (!IsLoaded || disposed) return;
+            var backgroundRequested = draftSettings.FullscreenMotionMode == FullscreenMotionMode.AudioReactive &&
                 !draftSettings.FullscreenReduceMotion && draftSettings.FullscreenRenderQuality != FullscreenRenderQuality.Static;
-            if (!requested)
+            if (!backgroundRequested && !ShouldDriveStageLights())
             {
                 audioAnalyzer.Stop();
-                AmbientBackground.SetAudio(new AudioEnergySnapshot());
+                lastAudioStartAttemptUtc = DateTime.MinValue;
                 AudioStatusText.Text = draftSettings.FullscreenMotionMode == FullscreenMotionMode.Static ? "静态" : "氛围流动";
                 return;
             }
             if (audioAnalyzer.Current.IsAvailable) { AudioStatusText.Text = "系统输出律动"; return; }
             if ((DateTime.UtcNow - lastAudioStartAttemptUtc).TotalSeconds < 4) return;
             lastAudioStartAttemptUtc = DateTime.UtcNow;
-            AudioStatusText.Text = audioAnalyzer.TryStart() ? "系统输出律动" : "音频不可用，已回退氛围流动";
+            AudioStatusText.Text = audioAnalyzer.TryStart() ? "系统输出律动" :
+                backgroundRequested ? "音频不可用，已回退氛围流动" : "边缘灯等待系统音频";
         }
+
+        private bool ShouldDriveStageLights() => StageLights.NeedsAudio &&
+            presentation.Session?.PlaybackStatus == MediaPlaybackStatus.Playing;
 
         private void AudioTimer_Tick(object sender, EventArgs e)
         {
             EnsureAudioState();
-            AmbientBackground.SetAudio(audioAnalyzer.Current);
+            var audio = audioAnalyzer.Current;
+            AmbientBackground.SetAudio(audio);
+            StageLights.SetAudio(ShouldDriveStageLights() ? audio : null);
         }
 
         private void InitializeVolume()
@@ -952,12 +1111,11 @@ namespace LyricHover.App.Fullscreen
             PrimarySizeSlider.Value = settings.FullscreenPrimaryFontSize;
             TranslationSizeSlider.Value = settings.FullscreenTranslationFontSize;
             LineHeightSlider.Value = settings.FullscreenLineHeightRatio;
-            SelectByTag(PrimaryWeightCombo, settings.FullscreenPrimaryFontWeight.ToString());
-            SelectByTag(TranslationWeightCombo, settings.FullscreenTranslationFontWeight.ToString());
-            SelectByTag(MotionModeCombo, settings.FullscreenMotionMode.ToString());
-            SelectByTag(IntensityCombo, settings.FullscreenMotionIntensity.ToString());
-            SelectByTag(QualityCombo, settings.FullscreenRenderQuality.ToString());
-            SongEasterEggsCheck.IsChecked = settings.FullscreenSongEasterEggsEnabled;
+            PrimaryWeightSegments.SelectedValue = settings.FullscreenPrimaryFontWeight.ToString();
+            TranslationWeightSegments.SelectedValue = settings.FullscreenTranslationFontWeight.ToString();
+            MotionModeSegments.SelectedValue = settings.FullscreenMotionMode.ToString();
+            IntensitySegments.SelectedValue = settings.FullscreenMotionIntensity.ToString();
+            QualitySegments.SelectedValue = settings.FullscreenRenderQuality.ToString();
             ReduceMotionCheck.IsChecked = settings.FullscreenReduceMotion;
             updatingSettings = false;
         }
@@ -972,12 +1130,11 @@ namespace LyricHover.App.Fullscreen
             draftSettings.FullscreenPrimaryFontSize = PrimarySizeSlider.Value;
             draftSettings.FullscreenTranslationFontSize = TranslationSizeSlider.Value;
             draftSettings.FullscreenLineHeightRatio = LineHeightSlider.Value;
-            draftSettings.FullscreenPrimaryFontWeight = ReadIntTag(PrimaryWeightCombo, 600);
-            draftSettings.FullscreenTranslationFontWeight = ReadIntTag(TranslationWeightCombo, 400);
-            draftSettings.FullscreenMotionMode = ReadEnumTag(MotionModeCombo, FullscreenMotionMode.Ambient);
-            draftSettings.FullscreenMotionIntensity = ReadEnumTag(IntensityCombo, FullscreenMotionIntensity.Medium);
-            draftSettings.FullscreenRenderQuality = ReadEnumTag(QualityCombo, FullscreenRenderQuality.High60Fps);
-            draftSettings.FullscreenSongEasterEggsEnabled = SongEasterEggsCheck.IsChecked == true;
+            draftSettings.FullscreenPrimaryFontWeight = ReadIntTag(PrimaryWeightSegments, 600);
+            draftSettings.FullscreenTranslationFontWeight = ReadIntTag(TranslationWeightSegments, 400);
+            draftSettings.FullscreenMotionMode = ReadEnumTag(MotionModeSegments, FullscreenMotionMode.Ambient);
+            draftSettings.FullscreenMotionIntensity = ReadEnumTag(IntensitySegments, FullscreenMotionIntensity.Medium);
+            draftSettings.FullscreenRenderQuality = ReadEnumTag(QualitySegments, FullscreenRenderQuality.High60Fps);
             draftSettings.FullscreenReduceMotion = ReduceMotionCheck.IsChecked == true;
             draftSettings.Normalize();
         }
@@ -985,9 +1142,12 @@ namespace LyricHover.App.Fullscreen
         private void SettingControl_Changed(object sender, RoutedEventArgs e)
         {
             if (updatingSettings || draftSettings == null) return;
+            settingsDraftChanged = true;
             CaptureSettingsControls();
             ApplyVisualSettings(draftSettings, true);
         }
+
+        private void SegmentSelection_Changed(object sender, SelectionChangedEventArgs e) => SettingControl_Changed(sender, e);
 
         private void ApplySettings_Click(object sender, RoutedEventArgs e)
         {
@@ -998,14 +1158,27 @@ namespace LyricHover.App.Fullscreen
 
         private void CancelSettings_Click(object sender, RoutedEventArgs e)
         {
-            draftSettings = appliedSettings.DeepClone();
-            LoadSettingsControls(draftSettings); ApplyVisualSettings(draftSettings, true);
+            if (settingsDraftChanged)
+            {
+                draftSettings = appliedSettings.DeepClone();
+                LoadSettingsControls(draftSettings);
+                ApplyVisualSettings(draftSettings, true);
+                settingsDraftChanged = false;
+            }
             HideSettingsPanel();
         }
 
-        private void ResetSettings_Click(object sender, RoutedEventArgs e) { FullscreenLyricsPresets.Reset(draftSettings); LoadSettingsControls(draftSettings); ApplyVisualSettings(draftSettings, true); }
-        private void ClassicPreset_Click(object sender, RoutedEventArgs e) { FullscreenLyricsPresets.ApplyClassic(draftSettings); LoadSettingsControls(draftSettings); ApplyVisualSettings(draftSettings, true); }
-        private void AiryPreset_Click(object sender, RoutedEventArgs e) { FullscreenLyricsPresets.ApplyAiry(draftSettings); LoadSettingsControls(draftSettings); ApplyVisualSettings(draftSettings, true); }
+        private void ResetSettings_Click(object sender, RoutedEventArgs e) => ApplyAppearancePreset(FullscreenLyricsPresets.Reset);
+        private void ClassicPreset_Click(object sender, RoutedEventArgs e) => ApplyAppearancePreset(FullscreenLyricsPresets.ApplyClassic);
+        private void AiryPreset_Click(object sender, RoutedEventArgs e) => ApplyAppearancePreset(FullscreenLyricsPresets.ApplyAiry);
+
+        private void ApplyAppearancePreset(Action<OverlayPlacementSettings> apply)
+        {
+            settingsDraftChanged = true;
+            apply(draftSettings);
+            LoadSettingsControls(draftSettings);
+            ApplyVisualSettings(draftSettings, true);
+        }
 
         private void Translation_Click(object sender, RoutedEventArgs e)
         {
@@ -1024,6 +1197,8 @@ namespace LyricHover.App.Fullscreen
             presentationReceivedUtc = DateTime.UtcNow;
             SeekRequested?.Invoke(this, target);
             UpdateLyricsPosition();
+            if (GetSongSceneId(songEffectHost.ActiveEffectId) != null)
+                UpdateSongEffectSafeAreas();
             ResumeAutoFollow();
             e.Handled = true;
         }
@@ -1108,10 +1283,89 @@ namespace LyricHover.App.Fullscreen
             UpdateSongEffectSafeAreas();
         }
 
-        private void UpdateSongEffect()
+        private bool CanFadeSongScene => IsVisible && !fadeOutStarted && !draftSettings.FullscreenReduceMotion &&
+            draftSettings.FullscreenRenderQuality != FullscreenRenderQuality.Static;
+
+        private BitmapSource CaptureSongScene()
+        {
+            var width = SongScene.ActualWidth;
+            var height = SongScene.ActualHeight;
+            if (width <= 1 || height <= 1) return null;
+            var dpi = VisualTreeHelper.GetDpi(SongScene);
+            var scale = Math.Min(1, 3840 / Math.Max(width * dpi.DpiScaleX, height * dpi.DpiScaleY));
+            var bitmap = new RenderTargetBitmap(
+                (int)Math.Ceiling(width * dpi.DpiScaleX * scale),
+                (int)Math.Ceiling(height * dpi.DpiScaleY * scale),
+                dpi.PixelsPerInchX * scale, dpi.PixelsPerInchY * scale, PixelFormats.Pbgra32);
+            bitmap.Render(SongScene);
+            bitmap.Freeze();
+            return bitmap;
+        }
+
+        private void FadePreviousSongScene(BitmapSource previousScene)
+        {
+            PreviousSongScene.Source = previousScene;
+            var fade = new DoubleAnimation(1, 0, SongSceneFadeDuration)
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+                FillBehavior = FillBehavior.Stop
+            };
+            fade.Completed += (sender, args) =>
+            {
+                if (ReferenceEquals(PreviousSongScene.Source, previousScene)) ClearSongSceneTransition();
+            };
+            PreviousSongScene.BeginAnimation(OpacityProperty, fade, HandoffBehavior.SnapshotAndReplace);
+
+            // Let the previous track's text recede before the next labels appear.
+            var textFade = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+            textFade.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            textFade.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(350))));
+            textFade.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(SongSceneFadeDuration),
+                new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+            TrackMetadata.BeginAnimation(OpacityProperty, textFade, HandoffBehavior.SnapshotAndReplace);
+            PlaybackPositionPanel.BeginAnimation(OpacityProperty, textFade, HandoffBehavior.SnapshotAndReplace);
+            LyricsPanel.BeginAnimation(OpacityProperty, textFade, HandoffBehavior.SnapshotAndReplace);
+        }
+
+        private void ClearSongSceneTransition()
+        {
+            if (PreviousSongScene.Source == null) return;
+            PreviousSongScene.Source = null;
+            PreviousSongScene.BeginAnimation(OpacityProperty, null);
+            TrackMetadata.BeginAnimation(OpacityProperty, null);
+            PlaybackPositionPanel.BeginAnimation(OpacityProperty, null);
+            LyricsPanel.BeginAnimation(OpacityProperty, null);
+        }
+
+        private void UpdateSongEffect() => UpdateSongEffect(songEffectHost.Resolve(presentation?.Session, draftSettings));
+
+        private static string GetSongSceneId(string effectId) =>
+            FullscreenSongEffectHost.IsSuperEffect(effectId) ? effectId : null;
+
+        private void UpdateSongEffect(SongEffectDescriptor descriptor)
         {
             if (disposed || songEffectHost == null || draftSettings == null) return;
-            songEffectHost.Update(presentation?.Session, draftSettings, CreateSongEffectContext());
+            var previousScene = GetSongSceneId(songEffectHost.ActiveEffectId);
+            songEffectHost.UpdateResolved(descriptor, draftSettings, CreateSongEffectContext());
+            var scene = GetSongSceneId(songEffectHost.ActiveEffectId);
+            if (previousScene != scene)
+            {
+                var isVogue = scene == VogueProjectionRenderer.EffectId;
+                var isPoker = scene == PokerFaceProjectionRenderer.EffectId;
+                ApplyArtworkAppearance(isVogue || isPoker);
+                if (isVogue || isPoker)
+                {
+                    var informationFont = new FontFamily("Georgia, Times New Roman, SimSun, PMingLiU");
+                    TitleText.FontFamily = informationFont;
+                    ArtistAlbumText.FontFamily = informationFont;
+                }
+                else
+                {
+                    TitleText.ClearValue(TextBlock.FontFamilyProperty);
+                    ArtistAlbumText.ClearValue(TextBlock.FontFamilyProperty);
+                }
+                ApplyTypography();
+            }
         }
 
         private void UpdateSongEffectSafeAreas()
@@ -1144,7 +1398,14 @@ namespace LyricHover.App.Fullscreen
                 CurrentLineSafeArea = currentLineArea,
                 Quality = draftSettings?.FullscreenRenderQuality ?? FullscreenRenderQuality.High60Fps,
                 ReduceMotion = draftSettings?.FullscreenReduceMotion == true,
-                TrackKey = GetTrackKey(presentation?.Session)
+                TrackKey = GetTrackKey(presentation?.Session),
+                Artwork = originalFullscreenArtwork,
+                MediaPosition = GetProjectedMediaPosition,
+                Lyrics = presentation?.Lyrics,
+                LyricsOffset = (presentation?.Offset ?? TimeSpan.Zero) + LyricVisualLead,
+                TrackDuration = ResolveDuration(presentation),
+                IsPlaying = presentation?.Session?.PlaybackStatus == MediaPlaybackStatus.Playing,
+                IsVisible = IsVisible
             };
         }
 
@@ -1166,9 +1427,14 @@ namespace LyricHover.App.Fullscreen
         private void FadeAuxiliaryControls(bool show)
         {
             auxiliaryTimer.Stop();
-            AuxiliaryControls.IsHitTestVisible = show;
-            AuxiliaryControls.BeginAnimation(OpacityProperty, new DoubleAnimation(show ? 1 : 0, TimeSpan.FromMilliseconds(220)));
-            if (show) auxiliaryTimer.Start();
+            if (!show && (atmosphereOpen || settingsPanelOpen)) return;
+            if (AuxiliaryControls.IsHitTestVisible != show)
+            {
+                AuxiliaryControls.IsHitTestVisible = show;
+                AuxiliaryControls.BeginAnimation(OpacityProperty,
+                    new DoubleAnimation(show ? 1 : 0, TimeSpan.FromMilliseconds(220)));
+            }
+            if (show && !atmosphereOpen && !settingsPanelOpen) auxiliaryTimer.Start();
         }
 
         private void Window_MouseMove(object sender, MouseEventArgs e) => FadeAuxiliaryControls(true);
@@ -1187,96 +1453,78 @@ namespace LyricHover.App.Fullscreen
         private void Previous_Click(object sender, RoutedEventArgs e) => PreviousRequested?.Invoke(this, EventArgs.Empty);
         private void PlayPause_Click(object sender, RoutedEventArgs e) => PlayPauseRequested?.Invoke(this, EventArgs.Empty);
         private void Next_Click(object sender, RoutedEventArgs e) => NextRequested?.Invoke(this, EventArgs.Empty);
-        private void ProgressSlider_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) => SeekRequested?.Invoke(this, TimeSpan.FromSeconds(ProgressSlider.Value));
+        private void ProgressSlider_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            var target = TimeSpan.FromSeconds(ProgressSlider.Value);
+            if (presentation.Session?.Controls?.CanSeek == true && GetSongSceneId(songEffectHost.ActiveEffectId) != null)
+            {
+                presentation.Position = target;
+                presentationReceivedUtc = DateTime.UtcNow;
+                UpdateSongEffectSafeAreas();
+            }
+            SeekRequested?.Invoke(this, target);
+        }
         private void Settings_Click(object sender, RoutedEventArgs e)
         {
+            if (atmosphereOpen) CancelAtmosphere_Click(sender, e);
             if (settingsPanelOpen)
             {
-                HideSettingsPanel();
+                CancelSettings_Click(sender, e);
                 return;
             }
             draftSettings = appliedSettings.DeepClone();
             LoadSettingsControls(draftSettings);
-            ApplyVisualSettings(draftSettings, true);
+            settingsDraftChanged = false;
             ShowSettingsPanel();
-            auxiliaryTimer.Stop();
         }
 
         private void ShowSettingsPanel()
         {
             settingsPanelOpen = true;
-            SettingsPanel.BeginAnimation(OpacityProperty, null);
-            SettingsPanelTransform.BeginAnimation(TranslateTransform.XProperty, null);
-            SettingsPanel.Visibility = Visibility.Visible;
-            SettingsPanel.IsHitTestVisible = false;
-            var start = Math.Max(430, SettingsPanel.ActualWidth + 44);
-            SettingsPanelTransform.X = 0;
-            SettingsPanel.Opacity = 1;
-            if (draftSettings.FullscreenReduceMotion)
-            {
-                SettingsPanel.IsHitTestVisible = true;
-                return;
-            }
-
-            var duration = TimeSpan.FromMilliseconds(330);
-            var easing = new QuinticEase { EasingMode = EasingMode.EaseOut };
-            var slide = new DoubleAnimation(start, 0, duration)
-            {
-                EasingFunction = easing,
-                FillBehavior = FillBehavior.Stop
-            };
-            slide.Completed += (completedSender, completedArgs) =>
-            {
-                if (SettingsPanel.Visibility == Visibility.Visible) SettingsPanel.IsHitTestVisible = true;
-            };
-            SettingsPanelTransform.BeginAnimation(TranslateTransform.XProperty, slide, HandoffBehavior.SnapshotAndReplace);
-            SettingsPanel.BeginAnimation(OpacityProperty,
-                new DoubleAnimation(0.18, 1, duration)
-                {
-                    EasingFunction = easing,
-                    FillBehavior = FillBehavior.Stop
-                },
-                HandoffBehavior.SnapshotAndReplace);
+            SetFullscreenPanelVisibility(SettingsPanel, true);
+            FadeAuxiliaryControls(true);
         }
 
         private void HideSettingsPanel()
         {
-            if (SettingsPanel.Visibility != Visibility.Visible) return;
+            CloseFontMenu();
             settingsPanelOpen = false;
-            SettingsPanel.IsHitTestVisible = false;
-            SettingsPanelTransform.BeginAnimation(TranslateTransform.XProperty, null);
-            SettingsPanel.BeginAnimation(OpacityProperty, null);
-            if (draftSettings.FullscreenReduceMotion)
-            {
-                SettingsPanel.Visibility = Visibility.Collapsed;
-                SettingsPanel.Opacity = 0;
-                SettingsPanelTransform.X = 430;
-                return;
-            }
+            SetFullscreenPanelVisibility(SettingsPanel, false);
+            FadeAuxiliaryControls(true);
+        }
 
-            var target = Math.Max(430, SettingsPanel.ActualWidth + 44);
-            var duration = TimeSpan.FromMilliseconds(240);
-            var easing = new CubicEase { EasingMode = EasingMode.EaseIn };
-            SettingsPanelTransform.X = target;
-            SettingsPanel.Opacity = 0;
-            var slide = new DoubleAnimation(0, target, duration)
+        private void SetFullscreenPanelVisibility(SettingsGlassChrome panel, bool visible)
+        {
+            if (visible)
             {
-                EasingFunction = easing,
-                FillBehavior = FillBehavior.Stop
-            };
-            slide.Completed += (completedSender, completedArgs) => SettingsPanel.Visibility = Visibility.Collapsed;
-            SettingsPanelTransform.BeginAnimation(TranslateTransform.XProperty, slide, HandoffBehavior.SnapshotAndReplace);
-            SettingsPanel.BeginAnimation(OpacityProperty,
-                new DoubleAnimation(1, 0, duration)
-                {
-                    EasingFunction = easing,
-                    FillBehavior = FillBehavior.Stop
-                },
-                HandoffBehavior.SnapshotAndReplace);
+                var other = panel == SettingsPanel ? AtmospherePanel : SettingsPanel;
+                other.Visibility = Visibility.Hidden;
+            }
+            panel.IsHitTestVisible = visible;
+            panel.Visibility = visible ? Visibility.Visible : Visibility.Hidden;
         }
         private void SettingsClose_Click(object sender, RoutedEventArgs e) => ApplySettings_Click(sender, e);
         private void Close_Click(object sender, RoutedEventArgs e) => Close();
-        private void Window_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Escape) { if (SettingsPanel.Visibility == Visibility.Visible) CancelSettings_Click(sender, e); else Close(); e.Handled = true; } }
+        private bool CloseFontMenu()
+        {
+            var open = new[] { PrimaryChineseFontCombo, PrimaryEnglishFontCombo, TranslationChineseFontCombo, EdgePalette }
+                .FirstOrDefault(combo => combo.IsDropDownOpen);
+            if (open == null) return false;
+            open.SetCurrentValue(ComboBox.IsDropDownOpenProperty, false);
+            return true;
+        }
+
+        private void Window_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Escape) return;
+            if (!CloseFontMenu())
+            {
+                if (atmosphereOpen) CancelAtmosphere_Click(sender, e);
+                else if (settingsPanelOpen) CancelSettings_Click(sender, e);
+                else Close();
+            }
+            e.Handled = true;
+        }
         private void SystemEvents_DisplaySettingsChanged(object sender, EventArgs e) => Dispatcher.BeginInvoke(new Action(() =>
         {
             if (WindowState != WindowState.Maximized) WindowState = WindowState.Maximized;
@@ -1291,6 +1539,7 @@ namespace LyricHover.App.Fullscreen
             fadeOutStarted = true;
             AuxiliaryControls.IsHitTestVisible = false;
             SettingsPanel.IsHitTestVisible = false;
+            AtmospherePanel.IsHitTestVisible = false;
             var currentOpacity = Opacity;
             BeginAnimation(OpacityProperty, null);
             Opacity = currentOpacity;
@@ -1318,9 +1567,11 @@ namespace LyricHover.App.Fullscreen
                 progressRenderingSubscribed = false;
             }
             ArtworkImage.SizeChanged -= ArtworkImage_SizeChanged;
+            ClearSongSceneTransition();
             SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged;
             auxiliaryTimer?.Stop(); followResumeTimer?.Stop(); followCenterTimer?.Stop(); manualScrollTimer?.Stop(); audioTimer?.Stop();
             AmbientBackground?.Dispose(); audioAnalyzer.Dispose();
+            StageLights.Dispose();
             songEffectHost?.Dispose();
             onlineArtworkResolver.Dispose();
             volumeDevice?.Dispose();
@@ -1357,9 +1608,8 @@ namespace LyricHover.App.Fullscreen
         }
         private static string FormatArtistAlbum(MediaSessionSnapshot session) => session == null ? string.Empty : string.Join(" — ", new[] { session.Artist, session.Album }.Where(value => !string.IsNullOrWhiteSpace(value)));
         private static string FormatTime(TimeSpan value) { if (value < TimeSpan.Zero) value = TimeSpan.Zero; return value.TotalHours >= 1 ? value.ToString(@"h\:mm\:ss") : value.ToString(@"m\:ss"); }
-        private static void SelectByTag(ComboBox combo, string tag) { combo.SelectedItem = combo.Items.Cast<ComboBoxItem>().FirstOrDefault(item => string.Equals(item.Tag?.ToString(), tag, StringComparison.OrdinalIgnoreCase)); }
-        private static int ReadIntTag(ComboBox combo, int fallback) => combo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out var value) ? value : fallback;
-        private static T ReadEnumTag<T>(ComboBox combo, T fallback) where T : struct => combo.SelectedItem is ComboBoxItem item && Enum.TryParse(item.Tag?.ToString(), out T value) ? value : fallback;
+        private static int ReadIntTag(Selector selector, int fallback) => int.TryParse(selector.SelectedValue as string, out var value) ? value : fallback;
+        private static T ReadEnumTag<T>(Selector selector, T fallback) where T : struct => Enum.TryParse(selector.SelectedValue as string, out T value) ? value : fallback;
 
         private sealed class LyricVisual
         {
@@ -1390,6 +1640,8 @@ namespace LyricHover.App.Fullscreen
             public bool? IsCurrentVisual { get; set; }
             public bool WasTrackingCurrent { get; set; }
             public bool WordTrackingPrepared { get; set; }
+            public bool WholeLineEmphasis { get; set; }
+            public TextBlock SignatureLine { get; set; }
             public double? TargetOpacity { get; set; }
             public double ReservedHeight { get; set; }
         }

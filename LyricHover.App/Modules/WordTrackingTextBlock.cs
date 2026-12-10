@@ -269,7 +269,9 @@ namespace LyricHover.App.Modules
         private void ApplyClip(double progress)
         {
             displayedProgress = progress;
-            if (progress < 0 || string.IsNullOrEmpty(Text))
+            // Timed word rectangles describe text layout rather than the full glyph ink.
+            // Once the line is sung, render its complete outline, including untimed text.
+            if (progress < 0 || string.IsNullOrEmpty(Text) || (UseWrappedLineHighlight && progress >= 1))
             {
                 dimText.Visibility = Visibility.Collapsed;
                 highlightText.Clip = null;

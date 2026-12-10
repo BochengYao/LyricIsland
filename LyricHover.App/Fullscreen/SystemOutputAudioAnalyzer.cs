@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -10,6 +11,7 @@ namespace LyricHover.App.Fullscreen
         public double Bass { get; set; }
         public double Loudness { get; set; }
         public double Transient { get; set; }
+        public long SampleTimestamp { get; set; }
         public bool IsAvailable { get; set; }
     }
 
@@ -28,7 +30,17 @@ namespace LyricHover.App.Fullscreen
 
         public AudioEnergySnapshot Current
         {
-            get { lock (sync) return new AudioEnergySnapshot { Bass = current.Bass, Loudness = current.Loudness, Transient = current.Transient, IsAvailable = current.IsAvailable }; }
+            get
+            {
+                lock (sync) return new AudioEnergySnapshot
+                {
+                    Bass = current.Bass,
+                    Loudness = current.Loudness,
+                    Transient = current.Transient,
+                    SampleTimestamp = current.SampleTimestamp,
+                    IsAvailable = current.IsAvailable
+                };
+            }
         }
 
         public bool TryStart()
@@ -94,6 +106,7 @@ namespace LyricHover.App.Fullscreen
                 current.Bass = Math.Max(current.Bass * 0.82, bass);
                 current.Loudness = envelope;
                 current.Transient = Math.Max(current.Transient * 0.70, transient);
+                current.SampleTimestamp = Stopwatch.GetTimestamp();
                 current.IsAvailable = true;
             }
         }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -60,6 +60,7 @@ namespace LyricHover.App
         private TimedLyrics convertedLyricsSource;
         private TimedLyrics convertedLyrics;
         private ChineseLyricsScript convertedLyricsScript;
+        private bool convertedLyricsIncludesVogueIntro;
         private TrackIdentity currentTrack;
         private OverlayPlacementSettings placementSettings => settingsStateCoordinator.Current;
         private LyricsSourcePreference selectedLyricsSource = LyricsSourcePreference.Automatic;
@@ -1506,6 +1507,7 @@ namespace LyricHover.App
         {
             var powerSaving = placementSettings.EnablePowerSavingMode;
             powerSavingActive = powerSaving;
+            fullscreenLyricsWindow?.SetSettingsPowerSaving(powerSaving);
             UpdateRefreshTimerInterval();
             hoverProximityTimer.Interval = powerSaving ? PowerSavingHoverTimerInterval : NormalHoverTimerInterval;
             fullscreenMonitorTimer.Interval = powerSaving
@@ -1707,11 +1709,15 @@ namespace LyricHover.App
             var script = placementSettings.ShouldUseTraditionalChineseLyrics()
                 ? ChineseLyricsScript.Traditional
                 : ChineseLyricsScript.Simplified;
-            if (!ReferenceEquals(convertedLyricsSource, currentLyrics) || convertedLyricsScript != script)
+            var includeVogueIntro = VogueIntroLyrics.Matches(currentTrack);
+            if (!ReferenceEquals(convertedLyricsSource, currentLyrics) || convertedLyricsScript != script ||
+                convertedLyricsIncludesVogueIntro != includeVogueIntro)
             {
-                convertedLyrics = ChineseLyricsConverter.Convert(currentLyrics, script);
+                var lyrics = includeVogueIntro ? VogueIntroLyrics.Complete(currentLyrics) : currentLyrics;
+                convertedLyrics = ChineseLyricsConverter.Convert(lyrics, script);
                 convertedLyricsSource = currentLyrics;
                 convertedLyricsScript = script;
+                convertedLyricsIncludesVogueIntro = includeVogueIntro;
             }
             return convertedLyrics;
         }

@@ -14,6 +14,14 @@ namespace LyricHover.App.Fullscreen
 {
     internal sealed class SongEffectCatalog
     {
+        private static readonly string[] TaylorSwiftCredits = { "Taylor Swift", "泰勒·斯威夫特" };
+        private static readonly HashSet<string> LoverAlbumTracks = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "I Forgot That You Existed", "Cruel Summer", "Lover", "The Man", "The Archer", "I Think He Knows",
+            "Miss Americana & The Heartbreak Prince", "Miss Americana and The Heartbreak Prince", "Paper Rings",
+            "Cornelia Street", "Death By A Thousand Cuts", "London Boy", "Soon You'll Get Better", "False God",
+            "You Need To Calm Down", "Afterglow", "ME!", "It's Nice To Have A Friend", "Daylight"
+        };
         private static readonly char[] VersionSuffixStarts = { '(', '[', '{', '（', '【', '-', '–', '—' };
         private static readonly Regex ArtistSeparator = new Regex(
             @"\s*(?:,|;|&|/|、|\bx\b|\bfeat(?:uring)?\.?\b|\bft\.?\b)\s*",
@@ -62,7 +70,10 @@ namespace LyricHover.App.Fullscreen
                 session.Title, session.Artist, session.Duration, session.Album));
             var title = Normalize(cleaned.Title);
             var artist = Normalize(cleaned.Artist);
-            return entries.FirstOrDefault(entry => Matches(entry.Match, title, artist));
+            var duration = session.Duration.TotalSeconds;
+            return entries.FirstOrDefault(entry => Matches(entry.Match, title, artist) &&
+                duration >= entry.Match.MinimumDurationSeconds &&
+                (entry.Match.MaximumDurationSeconds == 0 || duration <= entry.Match.MaximumDurationSeconds));
         }
 
         internal static Stream OpenEmbeddedResource(string suffix)
@@ -93,6 +104,26 @@ namespace LyricHover.App.Fullscreen
             return builder.ToString();
         }
 
+        internal static string GetLoverAlbumArtist(MediaSessionSnapshot session)
+        {
+            if (session == null) return null;
+            var track = TrackIdentityCleaner.Clean(new TrackIdentity(session.Title, session.Artist, session.Duration, session.Album));
+            if (!MatchesArtist(TaylorSwiftCredits, track.Artist)) return null;
+            var album = Normalize(session.Album);
+            if (album.Length == 0)
+            {
+                var artistWithAlbum = Normalize(session.Artist);
+                var separator = artistWithAlbum.IndexOf(" — ", StringComparison.Ordinal);
+                if (separator >= 0) album = artistWithAlbum.Substring(separator + 3);
+            }
+            var isLoverAlbum = album.Equals("Lover", StringComparison.OrdinalIgnoreCase) ||
+                album.Equals("Lover (Deluxe)", StringComparison.OrdinalIgnoreCase) ||
+                album.Equals("Lover (Deluxe Edition)", StringComparison.OrdinalIgnoreCase) ||
+                album.Equals("Lover (Deluxe Version)", StringComparison.OrdinalIgnoreCase);
+            var title = Normalize(track.Title).Replace('’', '\'');
+            return isLoverAlbum || (album.Length == 0 && LoverAlbumTracks.Contains(title)) ? track.Artist : null;
+        }
+
         private static bool Matches(SongEffectMatch match, string title, string artist)
         {
             if (match == null || !MatchesArtist(match.ArtistAliases, artist)) return false;
@@ -106,7 +137,7 @@ namespace LyricHover.App.Fullscreen
 
         private static bool MatchesArtist(IReadOnlyList<string> aliases, string artist)
         {
-            if (aliases == null || aliases.Count == 0) return false;
+            if (aliases == null || aliases.Count == 0 || string.IsNullOrWhiteSpace(artist)) return false;
             var credits = ArtistSeparator.Split(artist)
                 .Select(Normalize)
                 .Where(credit => credit.Length > 0);
@@ -118,9 +149,13 @@ namespace LyricHover.App.Fullscreen
         {
             if (entry == null || string.IsNullOrWhiteSpace(entry.Id) || entry.Match == null || entry.Effect == null ||
                 string.IsNullOrWhiteSpace(entry.Match.TitleBase) || entry.Match.ArtistAliases == null ||
-                entry.Match.ArtistAliases.Count == 0 ||
+                entry.Match.ArtistAliases.Count == 0 || entry.Match.MinimumDurationSeconds < 0 ||
+                (entry.Match.MaximumDurationSeconds > 0 &&
+                    entry.Match.MaximumDurationSeconds < entry.Match.MinimumDurationSeconds) ||
                 !FullscreenSongEffectHost.IsRegisteredEffectType(entry.Effect.Type) ||
-                entry.Effect.Assets == null || entry.Effect.Assets.Count == 0 || entry.Effect.Colors == null ||
+                entry.Effect.Assets == null || (entry.Effect.Assets.Count == 0 &&
+                    entry.Effect.Type != CalmDownPoolRenderer.EffectType && entry.Effect.Type != PokerFaceProjectionRenderer.EffectType) ||
+                entry.Effect.Colors == null ||
                 entry.Effect.Colors.Count == 0) return false;
             var effect = entry.Effect;
             return effect.MinSize > 0 && effect.MaxSize >= effect.MinSize && effect.MaxSize <= 256 &&
@@ -150,6 +185,8 @@ namespace LyricHover.App.Fullscreen
         public List<string> ArtistAliases { get; set; }
         public string TitleBase { get; set; }
         public bool AllowVersionSuffixes { get; set; }
+        public double MinimumDurationSeconds { get; set; }
+        public double MaximumDurationSeconds { get; set; }
     }
 
     internal sealed class SongEffectDefinition

@@ -14,6 +14,19 @@ namespace LyricHover.App.Fullscreen
         public MediaColor BaseColor { get; set; }
         public IReadOnlyList<MediaColor> AccentColors { get; set; }
 
+        public static AlbumThemePalette Lover { get; } = new AlbumThemePalette
+        {
+            BaseColor = MediaColor.FromRgb(42, 37, 37),
+            AccentColors = new[]
+            {
+                MediaColor.FromRgb(97, 178, 221),
+                MediaColor.FromRgb(255, 220, 184),
+                MediaColor.FromRgb(76, 161, 211),
+                MediaColor.FromRgb(247, 159, 173),
+                MediaColor.FromRgb(255, 141, 167)
+            }
+        };
+
         public static AlbumThemePalette Default => new AlbumThemePalette
         {
             BaseColor = MediaColor.FromRgb(13, 15, 22),
@@ -124,8 +137,14 @@ namespace LyricHover.App.Fullscreen
         {
             var gray = (source.R * 0.299 + source.G * 0.587 + source.B * 0.114);
             var saturationScale = neutral ? 0.08 : 0.72;
-            byte Channel(byte value) => (byte)Math.Max(18, Math.Min(205, gray + (value - gray) * saturationScale));
-            return MediaColor.FromRgb(Channel(source.R), Channel(source.G), Channel(source.B));
+            double Desaturate(byte value) => gray + (value - gray) * saturationScale;
+            var red = Desaturate(source.R);
+            var green = Desaturate(source.G);
+            var blue = Desaturate(source.B);
+            // Dim bright colors together so pale artwork keeps its hue.
+            var brightnessScale = 205 / Math.Max(205, Math.Max(red, Math.Max(green, blue)));
+            byte Channel(double value) => (byte)Math.Max(18, Math.Min(205, value * brightnessScale));
+            return MediaColor.FromRgb(Channel(red), Channel(green), Channel(blue));
         }
 
         private static MediaColor Shade(MediaColor source, int index)

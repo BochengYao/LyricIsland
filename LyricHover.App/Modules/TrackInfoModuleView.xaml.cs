@@ -67,7 +67,6 @@ namespace LyricHover.App.Modules
         {
             TitleTextTransform.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, null);
             TitleTextTransform.X = 0;
-            TitleText.Width = double.NaN;
             TitleText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             ArtistText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
 
@@ -78,7 +77,6 @@ namespace LyricHover.App.Modules
             Width = preferredWidth;
 
             var viewportWidth = Math.Max(0, preferredWidth - TrackInfoWidthCalculator.HorizontalPadding);
-            TitleText.Width = Math.Max(titleWidth, viewportWidth);
             StartTitleMarquee(titleWidth, viewportWidth);
             if (widthChanged)
             {

@@ -160,6 +160,9 @@ namespace LyricHover.App
         public FullscreenRenderQuality FullscreenRenderQuality { get; set; } = FullscreenRenderQuality.High60Fps;
         public bool FullscreenReduceMotion { get; set; }
         public bool FullscreenSongEasterEggsEnabled { get; set; } = true;
+        public bool? FullscreenSuperEasterEggsEnabled { get; set; }
+        public bool FullscreenStageEdgeLights { get; set; }
+        public StageEdgeLightSettings FullscreenStageEdgeLightOptions { get; set; } = new StageEdgeLightSettings();
 
         public bool EnablePowerSavingMode { get; set; }
 
@@ -226,6 +229,7 @@ namespace LyricHover.App
 
         public void Normalize()
         {
+            (FullscreenStageEdgeLightOptions ??= new StageEdgeLightSettings()).Normalize();
             var originalSchemaVersion = SchemaVersion;
             if (originalSchemaVersion < 4)
             {

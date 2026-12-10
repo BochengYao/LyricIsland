@@ -1,0 +1,58 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:glass="clr-namespace:LyricHover.App">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="CornerRadiusResources.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+    <Style x:Key="SettingsSwitchStyle" TargetType="CheckBox">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Background" Value="{DynamicResource SettingsControlPressedBackgroundBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsControlBorderBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SettingsControlForegroundBrush}"/>
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Microsoft YaHei UI"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <StackPanel Orientation="Horizontal" Background="Transparent">
+                        <!-- The held glass knob extends beyond either end of the track. -->
+                        <glass:SettingsGlassChrome x:Name="SwitchTrack" Shape="SwitchTrack" Width="42" Height="24"
+                                                   Margin="6,0"
+                                                   Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                   BorderThickness="1" CornerRadius="{StaticResource RadiusToggleTrack}">
+                            <glass:SettingsGlassChrome x:Name="SwitchKnob" Shape="SwitchKnob" Width="20" Height="20" Margin="2,0"
+                                                       HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                       TrackFill="{Binding Background, ElementName=SwitchTrack}"
+                                                       glass:SettingsGlass.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}"
+                                                       Background="White" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                                       CornerRadius="{StaticResource RadiusToggleKnob}">
+                                <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
+                            </glass:SettingsGlassChrome>
+                        </glass:SettingsGlassChrome>
+                        <ContentPresenter x:Name="SwitchContent" Margin="3,0,0,0" VerticalAlignment="Center"
+                                          RecognizesAccessKey="True"/>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="HasContent" Value="False">
+                            <Setter TargetName="SwitchContent" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="SwitchTrack" Property="Background" Value="#0A84FF"/>
+                            <Setter TargetName="SwitchTrack" Property="BorderBrush" Value="#0A84FF"/>
+                            <Setter TargetName="SwitchKnob" Property="RenderTransform">
+                                <Setter.Value><TranslateTransform X="18"/></Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="SwitchTrack" Property="BorderBrush" Value="#84BCFF"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

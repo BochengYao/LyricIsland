@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
@@ -368,13 +369,18 @@ namespace LyricHover.App
 
             if (root is TextBlock textBlock)
             {
-                textBlock.Text = Translate(textBlock.Text);
-                foreach (var inline in textBlock.Inlines)
+                var firstInline = textBlock.Inlines.FirstInline;
+                if (firstInline == null || (firstInline is Run && firstInline.NextInline == null))
                 {
-                    if (inline is Run run)
+                    var translated = Translate(textBlock.Text);
+                    if (translated != textBlock.Text)
                     {
-                        run.Text = Translate(run.Text);
+                        textBlock.SetCurrentValue(TextBlock.TextProperty, translated);
                     }
+                }
+                else
+                {
+                    TranslateInlines(textBlock.Inlines);
                 }
             }
 
@@ -407,6 +413,26 @@ namespace LyricHover.App
             for (var index = 0; index < childCount; index++)
             {
                 TranslateTree(VisualTreeHelper.GetChild(root, index));
+            }
+        }
+
+        private static void TranslateInlines(InlineCollection inlines)
+        {
+            // Changing Run.Text can invalidate a WPF text-range enumerator, even when the same Run remains in place.
+            foreach (var inline in inlines.ToArray())
+            {
+                if (inline is Span span)
+                {
+                    TranslateInlines(span.Inlines);
+                }
+                else if (inline is Run run)
+                {
+                    var translated = Translate(run.Text);
+                    if (translated != run.Text)
+                    {
+                        run.SetCurrentValue(Run.TextProperty, translated);
+                    }
+                }
             }
         }
 
