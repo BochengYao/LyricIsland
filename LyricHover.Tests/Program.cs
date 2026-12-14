@@ -45,6 +45,8 @@ namespace LyricHover.Tests
                 suite.Run("settings edit drafts do not change committed or persisted state", SettingsEditDraftsStayIsolated);
                 suite.Run("LyricDock runtime failure preserves persisted user intent", LyricDockRuntimeFailurePreservesPersistedUserIntent);
                 suite.Run("settings runtime state is restored after restart", SettingsRuntimeStateRestoresAfterRestart);
+                suite.Run("setting language translates hyperlinks without invalidating their inline collection", SettingsLanguageTranslatesHyperlinkText);
+                suite.Run("settings switch can drag a knob whose template transform is frozen", SettingsSwitchUsesWritableTranslation);
                 suite.Run("settings window lifecycle keeps temporary state out of business state", SettingsWindowLifecycleKeepsTemporaryStateIsolated);
                 suite.Run("fullscreen island auto-hide setting persists and stays backward compatible", FullscreenIslandAutoHideSettingPersists);
                 suite.Run("fullscreen island auto-hide keeps desired visibility while suppressed", FullscreenIslandAutoHideKeepsDesiredVisibility);
@@ -64,6 +66,7 @@ namespace LyricHover.Tests
                 suite.Run("fullscreen view reuses timeline and rejects stale artwork", FullscreenViewReusesTimelineAndRejectsStaleArtwork);
                 suite.Run("fullscreen audio capture declares fallback and releases resources", FullscreenAudioCaptureFallsBackAndReleasesResources);
                 suite.Run("fullscreen atmosphere saves separate effects and per-animation controls", FullscreenAtmosphereSavesEffects);
+                suite.Run("fullscreen background keeps the hue of bright pastel artwork", FullscreenBackgroundKeepsPastelHue);
                 suite.Run("fullscreen edge animations render distinct perimeter lights", FullscreenEdgeAnimationsRender);
                 suite.Run("slider thumbs share the glass lens template and clear backdrop", FullscreenSlidersShareClearGlassLens);
                 suite.Run("switch material fades from refracted glass to white", SwitchMaterialFadesToWhite);
@@ -232,6 +235,9 @@ namespace LyricHover.Tests
             suite.Run("settings edit drafts do not change committed or persisted state", SettingsEditDraftsStayIsolated);
             suite.Run("LyricDock runtime failure preserves persisted user intent", LyricDockRuntimeFailurePreservesPersistedUserIntent);
             suite.Run("settings runtime state is restored after restart", SettingsRuntimeStateRestoresAfterRestart);
+            suite.Run("setting language translates hyperlinks without invalidating their inline collection", SettingsLanguageTranslatesHyperlinkText);
+            suite.Run("settings switch can drag a knob whose template transform is frozen", SettingsSwitchUsesWritableTranslation);
+            suite.Run("fullscreen background keeps the hue of bright pastel artwork", FullscreenBackgroundKeepsPastelHue);
             suite.Run("settings window lifecycle keeps temporary state out of business state", SettingsWindowLifecycleKeepsTemporaryStateIsolated);
             suite.Run("fullscreen island auto-hide setting persists and stays backward compatible", FullscreenIslandAutoHideSettingPersists);
             suite.Run("fullscreen window XAML loads without runtime conversion errors", FullscreenWindowXamlLoads);
@@ -3940,6 +3946,77 @@ namespace LyricHover.Tests
             });
         }
 
+        static void SettingsLanguageTranslatesHyperlinkText()
+        {
+            var previousLanguage = UiLanguageService.Preference;
+            var label = new System.Windows.Documents.Run("打开官网");
+            var nestedLabel = new System.Windows.Documents.Run("重新开始教学");
+            var link = new System.Windows.Documents.Hyperlink();
+            link.Inlines.Add(label);
+            link.Inlines.Add(new System.Windows.Documents.Span(nestedLabel));
+            var text = new System.Windows.Controls.TextBlock();
+            text.Inlines.Add(link);
+            var translateTree = typeof(UiLanguageService).GetMethod("TranslateTree",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            try
+            {
+                UiLanguageService.SetPreference(AppLanguagePreference.English);
+                translateTree.Invoke(null, new object[] { text });
+                Assert.Equal("Open website", label.Text);
+                Assert.Equal("Restart tutorial", nestedLabel.Text);
+                UiLanguageService.SetPreference(AppLanguagePreference.Japanese);
+                translateTree.Invoke(null, new object[] { text });
+                Assert.Equal("公式サイトを開く", label.Text);
+                Assert.Equal("チュートリアルを再開", nestedLabel.Text);
+                Assert.True(ReferenceEquals(link, text.Inlines.FirstInline));
+            }
+            finally
+            {
+                UiLanguageService.SetPreference(previousLanguage);
+            }
+        }
+
+        static void SettingsSwitchUsesWritableTranslation()
+        {
+            var prepare = typeof(PlacementSettingsWindow).Assembly.GetType("LyricHover.App.SettingsSwitchInteraction", true).GetMethod("GetWritableSwitchTranslation",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            var frozen = new System.Windows.Media.TranslateTransform(18, 0);
+            frozen.Freeze();
+            var knob = new System.Windows.Controls.Border { RenderTransform = frozen };
+
+            var writable = (System.Windows.Media.TranslateTransform)prepare.Invoke(null, new object[] { knob, true });
+            Assert.False(writable.IsFrozen);
+            Assert.Equal(18d, writable.X);
+            writable.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, null);
+            writable.X = 6;
+            Assert.Equal(6d, ((System.Windows.Media.TranslateTransform)knob.RenderTransform).X);
+            Assert.Equal(18d, frozen.X);
+            Assert.True(ReferenceEquals(writable, prepare.Invoke(null, new object[] { knob, false })));
+        }
+
+        static void FullscreenBackgroundKeepsPastelHue()
+        {
+            using var source = new System.Drawing.Bitmap(48, 48);
+            using var graphics = System.Drawing.Graphics.FromImage(source);
+            using var blue = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(193, 225, 249));
+            using var stream = new MemoryStream();
+            graphics.Clear(System.Drawing.Color.FromArgb(247, 205, 213));
+            graphics.FillRectangle(blue, 32, 0, 16, 48);
+            source.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+
+            var type = typeof(FullscreenLyricsWindow).Assembly.GetType("LyricHover.App.Fullscreen.AlbumThemeExtractor", true);
+            var extractor = Activator.CreateInstance(type, true);
+            var task = (System.Threading.Tasks.Task)type.GetMethod("ExtractAsync")
+                .Invoke(extractor, new object[] { "pastel-artwork", stream.ToArray() });
+            task.GetAwaiter().GetResult();
+            var palette = task.GetType().GetProperty("Result").GetValue(task);
+            var accents = (IReadOnlyList<System.Windows.Media.Color>)palette.GetType()
+                .GetProperty("AccentColors").GetValue(palette);
+
+            Assert.True(accents[0].R - accents[0].G >= 20);
+            Assert.True(accents.Any(color => color.B - color.R >= 20));
+        }
+
         static void SettingsWindowLifecycleKeepsTemporaryStateIsolated()
         {
             var mainWindow = File.ReadAllText(Path.Combine(
@@ -5161,10 +5238,13 @@ namespace LyricHover.Tests
 
         static CapturedProcess StartPublishVersionTest(PublishVersionFixture fixture, string arguments)
         {
-            var process = Process.Start(CreateFixtureProcessStartInfo(
+            var startInfo = CreateFixtureProcessStartInfo(
                 "powershell.exe",
                 "-NoProfile -ExecutionPolicy Bypass -File \"" + fixture.ScriptPath + "\" " + arguments,
-                fixture));
+                fixture);
+            startInfo.StandardOutputEncoding = Encoding.UTF8;
+            startInfo.StandardErrorEncoding = Encoding.UTF8;
+            var process = Process.Start(startInfo);
             if (process == null)
             {
                 throw new InvalidOperationException("Could not start the isolated PowerShell version test.");
@@ -5252,12 +5332,19 @@ namespace LyricHover.Tests
             // The fixture must serialize only against its own runs. An outer candidate generation
             // legitimately holds the production mutex while this suite executes, and any leftover
             // production mutex from a crashed generator must not block the fixture either.
-            var fixtureScript = File.ReadAllText(Path.Combine(tools, "publish-next-version.ps1"));
+            // Windows PowerShell reads BOM-less scripts using the system ANSI code page.
+            var scriptPath = Path.Combine(tools, "publish-next-version.ps1");
+            var utf8 = new System.Text.UTF8Encoding(true, true);
+            Assert.True(File.ReadAllBytes(scriptPath).AsSpan().StartsWith(utf8.GetPreamble()));
+            var fixtureScript = File.ReadAllText(scriptPath, utf8);
+            // CreateNoWindow can select a different OEM code page from the test runner.
             File.WriteAllText(
-                Path.Combine(tools, "publish-next-version.ps1"),
+                scriptPath,
                 fixtureScript.Replace(
                     "$mutexName = 'Local\\LyricsIsland.PublishNextVersion'",
-                    "$mutexName = 'Local\\LyricsIsland.PublishNextVersion.Fixture." + Guid.NewGuid().ToString("N") + "'"));
+                    "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)\r\n" +
+                    "$mutexName = 'Local\\LyricsIsland.PublishNextVersion.Fixture." + Guid.NewGuid().ToString("N") + "'"),
+                utf8);
             File.WriteAllText(Path.Combine(fixtureRoot, "Directory.Build.props"), baselineProps);
             File.WriteAllText(Path.Combine(app, "LyricHover.App.csproj"), appProject);
             File.WriteAllText(Path.Combine(app, "Program.cs"), appProgram);

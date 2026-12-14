@@ -1,4 +1,5 @@
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstatSync } from "node:fs";
+import { mkdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { spawn } from "node:child_process";
 
@@ -13,12 +14,19 @@ const featureContentDefaultPath = resolve(root, "data", "feature-content-default
 const releasePreviewDefaultPath = resolve(root, "data", "release-preview-default.json");
 const nextCli = resolve(root, "node_modules", "next", "dist", "bin", "next");
 
-await rm(resolve(root, "out"), { recursive: true, force: true });
+const lock = resolve(stagingDirectory, "build.lock");
 await mkdir(stagingDirectory, { recursive: true });
-await rm(stagedApiDirectory, { recursive: true, force: true });
-await rename(apiDirectory, stagedApiDirectory);
+await mkdir(lock);
+let moved = false;
 
 try {
+  // An interrupted export may have left the only copy of the routes here.
+  if (lstatSync(stagedApiDirectory, { throwIfNoEntry: false })) {
+    throw new Error("Existing staged API in esa-source-staging/api. Reconcile with app/api before retrying.");
+  }
+  await rename(apiDirectory, stagedApiDirectory);
+  moved = true;
+  await rm(resolve(root, "out"), { recursive: true, force: true });
   const exitCode = await new Promise((resolveExit, reject) => {
     const child = spawn(process.execPath, [nextCli, "build"], {
       cwd: root,
@@ -53,5 +61,11 @@ try {
   await mkdir(functionBuildDirectory, { recursive: true });
   await writeFile(functionEntry, functionSource, "utf8");
 } finally {
-  await rename(stagedApiDirectory, apiDirectory);
+  if (moved) {
+    if (lstatSync(apiDirectory, { throwIfNoEntry: false })) {
+      throw new Error("app/api reappeared. Preserve both copies and reconcile the staged API before unlocking.");
+    }
+    await rename(stagedApiDirectory, apiDirectory);
+  }
+  await rmdir(lock);
 }

@@ -10,7 +10,7 @@
 
 ## 本地构建与 MSIX
 
-- [ ] 执行 `dotnet build LyricHover.sln -c Release`。
+- [ ] 按[回归基线](../testing/REGRESSION_BASELINE.md)完成 Desktop 验证，复用同一候选的有效结果。
 - [ ] 按发布脚本生成或复核 `publish/current` 与目标 MSIX；记录实际路径、版本和哈希。
 - [ ] 解包或安装验证时，确认二进制与资产确为本次产物；不要以旧安装包替代当前验证。
 - [ ] 区分“已构建”和“已发布”：本地 MSIX 产物不等于 Microsoft Store 状态。
@@ -29,7 +29,7 @@
 
 ## 官网生产
 
-- [ ] 在 `website/` 运行 `npm run typecheck`、`npm run build:esa`、`npm run test:esa-api`。
+- [ ] 按回归基线完成 Web 验证，核实部署产物对应本次输入。
 - [ ] 部署后检查 `lyric-island.top` 的实际页面、路由、静态发现文件和响应，而非只依据构建或部署工具显示成功。
 - [ ] 如有后台改动，使用授权会话复核权限边界，且不记录真实凭据。
 

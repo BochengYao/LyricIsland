@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$KeepVersion,
     [switch]$NoLaunch,
     [switch]$SkipTests,
