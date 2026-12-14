@@ -256,6 +256,19 @@ try {
   const clientContent = publicFeatureContent(sanitizeFeatureContent(feature));
   assert.doesNotMatch(JSON.stringify(clientContent), /LRCLIB/i, "client fail-closed filter must cover every localized field");
   assert.match(clientContent.sections.at(-1).body_zh, /QQ 音乐、网易云音乐和酷狗播放器/);
+  const unlimitedItems = Array.from({ length: 20 }, (_, index) => `中文分条 ${index + 1}`);
+  const expandedItemsContent = sanitizeFeatureContent({
+    ...feature,
+    summary: { ...feature.summary, items_zh: unlimitedItems },
+    sections: [{ ...feature.sections[0], items_zh: unlimitedItems }]
+  });
+  assert.deepEqual(expandedItemsContent.summary.items_zh, unlimitedItems, "summary items must not be truncated at 12 entries");
+  assert.deepEqual(expandedItemsContent.sections[0].items_zh, unlimitedItems, "section items must not be truncated at 12 entries");
+  assert.equal(
+    parseFeatureContentText(`标题：不限分条\n分条：\n${unlimitedItems.map((item) => `- ${item}`).join("\n")}`).items.length,
+    unlimitedItems.length,
+    "pasted feature items must not be truncated at 12 entries"
+  );
   assert.equal(FEATURE_CONTENT_SECTION_LIMIT, 120);
   const expandedFeatureContent = sanitizeFeatureContent({
     ...feature,

@@ -28,13 +28,12 @@ function cleanText(value: unknown, max: number) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
-function cleanLines(value: unknown, maxItems: number, maxLength: number) {
+function cleanLines(value: unknown, maxLength: number) {
   return Array.isArray(value)
     ? value
         .filter((item): item is string => typeof item === "string")
         .map((item) => item.trim().slice(0, maxLength))
         .filter(Boolean)
-        .slice(0, maxItems)
     : [];
 }
 
@@ -125,7 +124,7 @@ export function parseFeatureContentText(value: unknown): ExtractedFeatureText {
   return {
     title: title.join(" ").trim().slice(0, 160),
     description: description.join("\n").trim().slice(0, 1200),
-    items: items.map((item) => item.slice(0, 240)).filter(Boolean).slice(0, 12)
+    items: items.map((item) => item.slice(0, 240)).filter(Boolean)
   };
 }
 
@@ -186,10 +185,10 @@ export function sanitizeFeatureContent(value: unknown): FeatureContent {
   const sectionsSource = Array.isArray(source.sections) ? source.sections : [];
   const summaryLabelZh = cleanText(summarySource.label_zh, 80) || defaultFeatureContent.summary.label_zh;
   const summaryLabelEn = cleanText(summarySource.label_en, 80) || defaultFeatureContent.summary.label_en;
-  const summaryItemsZh = cleanLines(summarySource.items_zh, 12, 200);
-  const summaryItemsEn = cleanLines(summarySource.items_en, 12, 200);
-  const summaryItemsZhTw = cleanLines(summarySource.items_zh_tw, 12, 200);
-  const summaryItemsJa = cleanLines(summarySource.items_ja, 12, 200);
+  const summaryItemsZh = cleanLines(summarySource.items_zh, 200);
+  const summaryItemsEn = cleanLines(summarySource.items_en, 200);
+  const summaryItemsZhTw = cleanLines(summarySource.items_zh_tw, 200);
+  const summaryItemsJa = cleanLines(summarySource.items_ja, 200);
   const sections = sectionsSource
     .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
     .slice(0, FEATURE_CONTENT_SECTION_LIMIT)
@@ -198,10 +197,10 @@ export function sanitizeFeatureContent(value: unknown): FeatureContent {
       const titleEn = cleanText(item.title_en, 160);
       const bodyZh = cleanText(item.body_zh, 1200);
       const bodyEn = cleanText(item.body_en, 1200);
-      const itemsZh = cleanLines(item.items_zh, 12, 240);
-      const itemsEn = cleanLines(item.items_en, 12, 240);
-      const itemsZhTw = cleanLines(item.items_zh_tw, 12, 240);
-      const itemsJa = cleanLines(item.items_ja, 12, 240);
+      const itemsZh = cleanLines(item.items_zh, 240);
+      const itemsEn = cleanLines(item.items_en, 240);
+      const itemsZhTw = cleanLines(item.items_zh_tw, 240);
+      const itemsJa = cleanLines(item.items_ja, 240);
       const releaseVersion = cleanText(item.release_version, 40) || LEGACY_FEATURE_RELEASE_VERSION;
       return {
         id: cleanText(item.id, 80) || `feature-${String(index + 1).padStart(2, "0")}`,

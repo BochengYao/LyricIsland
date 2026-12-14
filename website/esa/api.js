@@ -108,13 +108,12 @@ function cleanFeatureText(value, max) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
-function cleanFeatureLines(value, maxItems, maxLength) {
+function cleanFeatureLines(value, maxLength) {
   return Array.isArray(value)
     ? value
         .filter((item) => typeof item === "string")
         .map((item) => item.trim().slice(0, maxLength))
         .filter(Boolean)
-        .slice(0, maxItems)
     : [];
 }
 
@@ -143,10 +142,10 @@ function sanitizeFeatureContent(value) {
       const titleEn = cleanFeatureText(item.title_en, 160);
       const bodyZh = cleanFeatureText(item.body_zh, 1200);
       const bodyEn = cleanFeatureText(item.body_en, 1200);
-      const itemsZh = cleanFeatureLines(item.items_zh, 12, 240);
-      const itemsEn = cleanFeatureLines(item.items_en, 12, 240);
-      const itemsZhTw = cleanFeatureLines(item.items_zh_tw, 12, 240);
-      const itemsJa = cleanFeatureLines(item.items_ja, 12, 240);
+      const itemsZh = cleanFeatureLines(item.items_zh, 240);
+      const itemsEn = cleanFeatureLines(item.items_en, 240);
+      const itemsZhTw = cleanFeatureLines(item.items_zh_tw, 240);
+      const itemsJa = cleanFeatureLines(item.items_ja, 240);
       const releaseVersion = cleanFeatureText(item.release_version, 40) || LEGACY_FEATURE_RELEASE_VERSION;
       return {
         id: cleanFeatureText(item.id, 80) || `feature-${String(index + 1).padStart(2, "0")}`,
@@ -174,10 +173,10 @@ function sanitizeFeatureContent(value) {
     .filter((value) => value && value !== LEGACY_FEATURE_RELEASE_VERSION && /^v\d+\.\d+\.\d+$/i.test(value));
   const summaryLabelZh = cleanFeatureText(summary.label_zh, 80) || DEFAULT_FEATURE_CONTENT.summary.label_zh;
   const summaryLabelEn = cleanFeatureText(summary.label_en, 80) || DEFAULT_FEATURE_CONTENT.summary.label_en;
-  const summaryItemsZh = cleanFeatureLines(summary.items_zh, 12, 200);
-  const summaryItemsEn = cleanFeatureLines(summary.items_en, 12, 200);
-  const summaryItemsZhTw = cleanFeatureLines(summary.items_zh_tw, 12, 200);
-  const summaryItemsJa = cleanFeatureLines(summary.items_ja, 12, 200);
+  const summaryItemsZh = cleanFeatureLines(summary.items_zh, 200);
+  const summaryItemsEn = cleanFeatureLines(summary.items_en, 200);
+  const summaryItemsZhTw = cleanFeatureLines(summary.items_zh_tw, 200);
+  const summaryItemsJa = cleanFeatureLines(summary.items_ja, 200);
   return {
     update_prompt: sanitizeAppUpdatePrompt(source.update_prompt),
     versions: [...new Set(versions)],

@@ -741,6 +741,9 @@ try {
   const managedFeatures = structuredClone(publicFeaturesData.content);
   managedFeatures.versions = ["v2.1.8", "V3.3.0"];
   managedFeatures.sections[0].release_version = "v2.1.8";
+  const unlimitedFeatureItems = Array.from({ length: 20 }, (_, index) => `中文分条 ${index + 1}`);
+  const expandedSectionId = managedFeatures.sections[1].id;
+  managedFeatures.sections[1].items_zh = unlimitedFeatureItems;
   managedFeatures.sections[1].release_version = "V3.3.0";
   managedFeatures.sections[0].title_zh = "后台修改后的标题";
   managedFeatures.sections[0].title_zh_tw = "後台修改後的標題";
@@ -795,6 +798,7 @@ try {
   );
   assert.equal(featureSaveResponse.status, 200);
   const featureSaveData = await featureSaveResponse.json();
+  assert.deepEqual(featureSaveData.content.sections.find(section => section.id === expandedSectionId).items_zh, unlimitedFeatureItems, "ESA feature saves must not truncate items at 12 entries");
   assert.equal(featureSaveData.content.sections[5].title_zh, "后台修改后的标题");
   assert.equal(featureSaveData.content.sections[5].title_zh_tw, "後台修改後的標題");
   assert.equal(featureSaveData.content.sections[5].title_ja, "管理画面で変更した見出し");
