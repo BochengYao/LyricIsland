@@ -1,5 +1,6 @@
 "use client";
 
+import { PreviewAction } from "@/components/PreviewGlass";
 import { useId, useState } from "react";
 
 type Props = {
@@ -16,16 +17,18 @@ export function AnimatedFaqItem({ question, answer }: Props) {
   return (
     <div className={`faqItem${open ? " isOpen" : ""}`}>
       <h3 className="faqQuestion">
-        <button
-          id={buttonId}
-          type="button"
-          aria-expanded={open}
-          aria-controls={answerId}
-          onClick={() => setOpen((current) => !current)}
-        >
-          {question}
-          <span aria-hidden="true">+</span>
-        </button>
+        <PreviewAction>
+          <button
+            id={buttonId}
+            type="button"
+            aria-expanded={open}
+            aria-controls={answerId}
+            onClick={() => setOpen((current) => !current)}
+          >
+            {question}
+            <span className="faqPlus" aria-hidden="true">+</span>
+          </button>
+        </PreviewAction>
       </h3>
       <div
         id={answerId}

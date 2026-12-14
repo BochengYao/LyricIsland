@@ -33,7 +33,7 @@ function wheelDistance(event: WheelEvent) {
   return event.deltaY;
 }
 
-export function SmoothSectionScroll() {
+export function SmoothSectionScroll({ liquidGlassPreview = false }: { liquidGlassPreview?: boolean }) {
   useEffect(() => {
     const desktopPointer = window.matchMedia(
       "(min-width: 1024px) and (pointer: fine)"
@@ -58,6 +58,18 @@ export function SmoothSectionScroll() {
     const isEnabled = () => desktopPointer.matches && !reducedMotion.matches;
     const isMobileEnabled = () => mobilePointer.matches;
     const isSnapEnabled = () => isEnabled() || isMobileEnabled();
+
+    const isAtGlassPreviewAnchor = () => {
+      if (!liquidGlassPreview || window.location.hash !== "#glass-over-hero") {
+        return false;
+      }
+
+      const target = document.getElementById("glass-over-hero");
+      if (!target) return false;
+
+      const anchorTop = Number.parseFloat(window.getComputedStyle(target).scrollMarginTop);
+      return Math.abs(target.getBoundingClientRect().top - anchorTop) <= EDGE_TOLERANCE;
+    };
 
     const cancelAnimation = () => {
       if (animationFrame) {
@@ -179,6 +191,9 @@ export function SmoothSectionScroll() {
         if (!isSnapEnabled() || animating || pointerActive) {
           return;
         }
+
+        // Leave the preview's initial fragment position in place. Wheel and touch still page normally.
+        if (isAtGlassPreviewAnchor()) return;
 
         const sections = sectionMetrics();
         const current = currentSection(sections);
@@ -564,7 +579,7 @@ export function SmoothSectionScroll() {
       window.removeEventListener("touchend", finishTouch);
       window.removeEventListener("touchcancel", finishTouch);
     };
-  }, []);
+  }, [liquidGlassPreview]);
 
   return null;
 }

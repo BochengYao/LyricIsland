@@ -1,3 +1,4 @@
+import { PreviewLink } from "@/components/PreviewGlass";
 import Link from "next/link";
 import { DatabasePreload } from "@/components/DatabasePreload";
 import { ExternalArrow } from "@/components/ExternalArrow";
@@ -63,7 +64,7 @@ export function UpdatesPage({ locale }: Props) {
           <h2 data-text-reveal="title">{copy.downloadsTitle}</h2>
           <p data-text-reveal="body">{copy.downloadsBody}</p>
           <div className="buttonRow">
-            <a
+            <PreviewLink
               className="button buttonPrimary"
               href={microsoftStoreUrl}
               target="_blank"
@@ -71,8 +72,8 @@ export function UpdatesPage({ locale }: Props) {
             >
               {copy.storeLabel}
               <ExternalArrow />
-            </a>
-            <a
+            </PreviewLink>
+            <PreviewLink
               className="button buttonSecondary"
               href={githubUrl}
               target="_blank"
@@ -80,7 +81,7 @@ export function UpdatesPage({ locale }: Props) {
             >
               GitHub
               <ExternalArrow />
-            </a>
+            </PreviewLink>
           </div>
         </div>
 

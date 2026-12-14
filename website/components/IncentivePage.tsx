@@ -1,5 +1,8 @@
 "use client";
 
+import { GlassLens } from "@/lib/vendor/bilal-glass/glass-lens";
+import { GlassInput } from "@/lib/vendor/bilal-glass/glass-input";
+import { PreviewAction } from "@/components/PreviewGlass";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { DatabasePreload } from "@/components/DatabasePreload";
@@ -46,6 +49,14 @@ function readIdentity(): Identity {
 function saveIdentity(identity: Identity) {
   const secure = location.protocol === "https:" ? "; Secure" : "";
   document.cookie = `${IDENTITY_COOKIE}=${encodeURIComponent(JSON.stringify(identity))}; Path=/; SameSite=Lax; Max-Age=31536000${secure}`;
+}
+
+function TextField(props: Pick<React.ComponentProps<"input">,
+  "name" | "type" | "minLength" | "maxLength" | "placeholder" | "autoComplete" | "required" | "onChange"
+> & { value?: string }) {
+  return process.env.NEXT_PUBLIC_LIQUID_GLASS_PREVIEW === "1"
+    ? <GlassInput size="lg" clearable={false} {...props} />
+    : <input {...props} />;
 }
 
 function ContributionForm({
@@ -129,7 +140,7 @@ function ContributionForm({
       <div className="identityFields">
         <label>
           <span>{copy.form.nickname}</span>
-          <input
+          <TextField
             name="nickname"
             value={identity.nickname}
             onChange={(event) =>
@@ -142,7 +153,7 @@ function ContributionForm({
         </label>
         <label>
           <span>{copy.form.email}</span>
-          <input
+          <TextField
             name="email"
             type="email"
             value={identity.email}
@@ -158,7 +169,7 @@ function ContributionForm({
       <p className="identityHint">{copy.form.identityHint}</p>
       <label>
         <span>{copy.form.title}</span>
-        <input
+        <TextField
           name="title"
           minLength={4}
           maxLength={120}
@@ -209,13 +220,15 @@ function ContributionForm({
         </ul>
       )}
       <div className="formSubmitRow">
-        <button className="button buttonPrimary" type="submit" disabled={state === "sending"}>
-          {state === "sending"
-            ? copy.form.submitting
-            : kind === "feature"
-              ? copy.form.submitFeature
-              : copy.form.submitBug}
-        </button>
+        <PreviewAction primary>
+          <button className="button buttonPrimary" type="submit" disabled={state === "sending"}>
+            {state === "sending"
+              ? copy.form.submitting
+              : kind === "feature"
+                ? copy.form.submitFeature
+                : copy.form.submitBug}
+          </button>
+        </PreviewAction>
         <p className={`formMessage ${state}`} role="status" aria-live="polite">
           {message}
         </p>
@@ -390,6 +403,7 @@ const publicIncentivesPreload = preloadClientJson<PublicIncentivesResponse>("/ap
 export function IncentivePage({ locale }: { locale: Locale }) {
   const copy = incentivesByLocale[locale];
   const home = localePath(locale, "home");
+  const glassPreview = process.env.NEXT_PUBLIC_LIQUID_GLASS_PREVIEW === "1";
   const [tab, setTab] = useState<SubmissionKind>("feature");
   const [identity, setIdentity] = useState<Identity>({ nickname: "", email: "" });
   const [suggestions, setSuggestions] = useState<PublicSuggestion[]>([]);
@@ -504,9 +518,16 @@ export function IncentivePage({ locale }: { locale: Locale }) {
               <h1 data-text-reveal="title" style={{ whiteSpace: "pre-line" }}>
                 {copy.title}
               </h1>
-              <div className={`incentiveTabs ${tab === "bug" ? "isBug" : ""}`} role="tablist" aria-label={copy.navLabel}>
-                <button role="tab" aria-selected={tab === "feature"} onClick={() => selectTab("feature")}>{copy.tabs.feature}</button>
-                <button role="tab" aria-selected={tab === "bug"} onClick={() => selectTab("bug")}>{copy.tabs.bug}</button>
+              <div className={`incentiveTabs ${tab === "bug" ? "isBug" : ""}`} role="tablist" data-glass-host={glassPreview ? "" : undefined} aria-label={copy.navLabel}>
+                {glassPreview && <GlassLens value={tab} />}
+                <button role="tab" aria-selected={tab === "feature"} onClick={() => selectTab("feature")}>
+                  {glassPreview && tab === "feature" && <span data-glass-highlight="" />}
+                  <span>{copy.tabs.feature}</span>
+                </button>
+                <button role="tab" aria-selected={tab === "bug"} onClick={() => selectTab("bug")}>
+                  {glassPreview && tab === "bug" && <span data-glass-highlight="" />}
+                  <span>{copy.tabs.bug}</span>
+                </button>
               </div>
             </div>
             <div>

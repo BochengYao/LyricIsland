@@ -1,5 +1,8 @@
 "use client";
 
+import {
+  GlassDropdownMenu, GlassDropdownMenuTrigger, GlassDropdownMenuContent, GlassDropdownMenuItem
+} from "@/lib/vendor/bilal-glass/glass-dropdown-menu";
 import { useEffect, useRef, useState } from "react";
 import { localeDetails, localePath, type Locale, type LocalizedPage } from "@/data/site-copy";
 import { localePreferenceKey, resolveBrowserLocale } from "@/components/locale-preference";
@@ -86,6 +89,44 @@ export function LanguageSwitcher({
     setIsOpen(false);
     window.location.assign(localePath(resolveBrowserLocale(navigator.languages, navigator.language), page));
   };
+
+  if (process.env.NEXT_PUBLIC_LIQUID_GLASS_PREVIEW === "1") {
+    return (
+      <div className="languageMenu">
+        <GlassDropdownMenu tempo="quick">
+          <GlassDropdownMenuTrigger className="languageMenuTrigger" aria-label={languageSwitcherLabels[locale]}>
+            <span lang={current.languageTag}>{current.label}</span>
+            <svg viewBox="0 0 12 8" aria-hidden="true"><path d="m1 1 5 5 5-5" /></svg>
+          </GlassDropdownMenuTrigger>
+          <GlassDropdownMenuContent align="end" className="glassLanguages" aria-label={languageSwitcherLabels[locale]}>
+            {locales.map(option => (
+              <GlassDropdownMenuItem
+                key={option}
+                className="languageMenuOption"
+                lang={localeDetails[option].languageTag}
+                aria-current={option === locale ? "page" : undefined}
+                data-current={option === locale || undefined}
+                onSelect={() => {
+                  try {
+                    window.localStorage.setItem(localePreferenceKey, option);
+                  } catch {
+                    // Navigation still works without storage.
+                  }
+                  window.location.assign(localePath(option, page));
+                }}
+              >
+                {localeDetails[option].label}
+                {option === locale && <svg viewBox="0 0 16 12" aria-hidden="true"><path d="m1.5 6.5 4 4 9-9" /></svg>}
+              </GlassDropdownMenuItem>
+            ))}
+            <GlassDropdownMenuItem className="languageMenuOption" onSelect={followDeviceLanguage}>
+              {automaticLanguageLabels[locale]}
+            </GlassDropdownMenuItem>
+          </GlassDropdownMenuContent>
+        </GlassDropdownMenu>
+      </div>
+    );
+  }
 
   return (
     <div className="languageMenu" ref={menuRef}>

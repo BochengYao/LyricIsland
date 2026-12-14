@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Eyebrow } from "@/components/SitePage";
-import { localizedFeatureContent, publicFeatureContent, sanitizeFeatureContent } from "@/data/feature-content";
+import {
+  GlassDropdownMenu, GlassDropdownMenuTrigger, GlassDropdownMenuContent, GlassDropdownMenuItem
+} from "@/lib/vendor/bilal-glass/glass-dropdown-menu";
+import { defaultFeatureContent, localizedFeatureContent, publicFeatureContent, sanitizeFeatureContent } from "@/data/feature-content";
 import type { FeatureContent, FeatureContentSection } from "@/data/incentives-types";
 import type { Locale } from "@/data/site-copy";
 import { preloadClientJson } from "@/lib/client-data";
@@ -114,6 +117,29 @@ function VersionPicker({
     requestAnimationFrame(() => triggerRef.current?.focus());
   };
 
+  if (process.env.NEXT_PUBLIC_LIQUID_GLASS_PREVIEW === "1") {
+    return (
+      <div className="versionPicker">
+        <GlassDropdownMenu tempo="quick">
+          <GlassDropdownMenuTrigger className="versionPickerTrigger" aria-label={label}>
+            <strong>{selected.label}</strong>
+            <svg viewBox="0 0 12 8" aria-hidden="true"><path d="m1 1 5 5 5-5" /></svg>
+          </GlassDropdownMenuTrigger>
+          <GlassDropdownMenuContent className="glassLanguages glassVersions" aria-label={label}>
+            {versions.map(version => (
+              <GlassDropdownMenuItem key={version.key} className="languageMenuOption"
+                data-current={version.key === selectedKey || undefined}
+                aria-current={version.key === selectedKey || undefined}
+                onSelect={() => onSelect(version.key)}>
+                {version.label}
+              </GlassDropdownMenuItem>
+            ))}
+          </GlassDropdownMenuContent>
+        </GlassDropdownMenu>
+      </div>
+    );
+  }
+
   return (
     <div className="versionPicker" ref={pickerRef}>
       <button
@@ -199,6 +225,7 @@ export function ManagedFeatureContent({
 }: Props) {
   const [content, setContent] = useState<FeatureContent | null>(null);
   const [selectedKey, setSelectedKey] = useState("");
+  const [localSample, setLocalSample] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
@@ -212,7 +239,12 @@ export function ManagedFeatureContent({
       setContent(nextContent);
       setSelectedKey((current) => versions.some((version) => version.key === current) ? current : versions[0]?.key ?? "");
     }).catch(() => {
-      if (active) setLoadFailed(true);
+      if (!active) return;
+      if (process.env.NEXT_PUBLIC_LIQUID_GLASS_PREVIEW === "1") {
+        const fallback = publicFeatureContent(sanitizeFeatureContent(defaultFeatureContent));
+        setContent(fallback);
+        setLocalSample(true);
+      } else setLoadFailed(true);
     });
 
     return () => { active = false; };
@@ -236,7 +268,12 @@ export function ManagedFeatureContent({
     );
   }
 
-  const versions = availableVersions(content);
+  const versions: VersionOption[] = localSample ? [{
+    key: "sample",
+    label: { zh: "本地示例", zhHant: "本機範例", en: "Local sample", ja: "ローカルサンプル" }[locale],
+    parts: [0, 0, 0],
+    sections: content.sections.filter(section => section.visible),
+  }] : availableVersions(content);
   const selected = versions.find((version) => version.key === selectedKey) ?? versions[0];
   const localizedSummary = localizedFeatureContent(content, locale);
   const localizedRelease = localizedFeatureContent({ ...content, sections: selected?.sections ?? [] }, locale);

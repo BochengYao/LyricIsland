@@ -1,5 +1,6 @@
 "use client";
 
+import { PreviewAction } from "@/components/PreviewGlass";
 import { useEffect, useRef, useState } from "react";
 import type { SubmissionKind } from "@/data/incentives-types";
 import type { Locale } from "@/data/site-copy";
@@ -233,11 +234,15 @@ export function SubmissionTicket({
         </div>
 
         <div className="ticketActions">
-          <button className="button buttonPrimary" type="button" onClick={downloadPng} disabled={downloading}>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" /></svg>
-            {downloading ? (isZh ? "正在生成…" : "Creating…") : (isZh ? "下载 PNG 存根" : "Download PNG ticket")}
-          </button>
-          <button ref={doneRef} className="button buttonSecondary" type="button" onClick={onClose}>{isZh ? "完成" : "Done"}</button>
+          <PreviewAction primary>
+            <button className="button buttonPrimary" type="button" onClick={downloadPng} disabled={downloading}>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" /></svg>
+              {downloading ? (isZh ? "正在生成…" : "Creating…") : (isZh ? "下载 PNG 存根" : "Download PNG ticket")}
+            </button>
+          </PreviewAction>
+          <PreviewAction>
+            <button ref={doneRef} className="button buttonSecondary" type="button" onClick={onClose}>{isZh ? "完成" : "Done"}</button>
+          </PreviewAction>
         </div>
       </section>
     </div>

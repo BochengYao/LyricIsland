@@ -1,9 +1,11 @@
+import { PreviewLink, PreviewPanel } from "@/components/PreviewGlass";
 import Link from "next/link";
 import { preload } from "react-dom";
 import { AnimatedFaqItem } from "@/components/AnimatedFaqItem";
 import { ExternalArrow } from "@/components/ExternalArrow";
 import { IslandDemo } from "@/components/IslandDemo";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { LiquidGlassNavSurface } from "@/components/LiquidGlassNavSurface";
 import { LyricDockShowcase } from "@/components/LyricDockShowcase";
 import { ModuleComposer } from "@/components/ModuleComposer";
 import { PlayerOrbit } from "@/components/PlayerOrbit";
@@ -99,11 +101,13 @@ export function LogoLockup({ locale = "zh" }: { locale?: Locale }) {
 export function PrimaryNavigation({
   locale,
   homeHref = localePath(locale, "home"),
-  page = "home"
+  page = "home",
+  liquidGlass = process.env.NEXT_PUBLIC_LIQUID_GLASS_PREVIEW === "1",
 }: {
   locale: Locale;
   homeHref?: string;
   page?: LocalizedPage;
+  liquidGlass?: boolean;
 }) {
   const copy = copyByLocale[locale];
   const navigation = copy.nav.map((item) => item.href === "#main" ? { ...item, href: homeHref } : item);
@@ -124,8 +128,9 @@ export function PrimaryNavigation({
   );
 
   return (
-    <header className="siteHeader">
+    <header className={liquidGlass ? "siteHeader siteHeader--liquidGlass" : "siteHeader"}>
       <nav className="floatingNav" aria-label={copy.navLabel}>
+        {liquidGlass && <LiquidGlassNavSurface />}
         <Link href={localePath(locale, "home")} className="brandLink">
           <LogoLockup locale={locale} />
         </Link>
@@ -159,6 +164,7 @@ export function PrimaryNavigation({
               <span />
             </summary>
             <div className="mobileMenuPanel">
+              <PreviewPanel />
               {navigation.map((item) => (
                 <a
                   key={item.href}
@@ -188,6 +194,7 @@ export function PrimaryNavigation({
 
 export function SitePage({ locale }: Props) {
   const copy = copyByLocale[locale];
+  const liquidGlassPreview = process.env.NEXT_PUBLIC_LIQUID_GLASS_PREVIEW === "1";
   preload("/images/responsive/product-hero-1280.16548e07.webp", {
     as: "image",
     type: "image/webp",
@@ -202,10 +209,14 @@ export function SitePage({ locale }: Props) {
         {locale === "zh" ? "跳到主要内容" : locale === "zhHant" ? "跳至主要內容" : locale === "ja" ? "メインコンテンツへ移動" : "Skip to main content"}
       </a>
 
-      <SmoothSectionScroll />
+      <SmoothSectionScroll liquidGlassPreview={liquidGlassPreview} />
       <SelectiveTextReveal />
 
-      <PrimaryNavigation locale={locale} homeHref="#main" />
+      <PrimaryNavigation
+        locale={locale}
+        homeHref="#main"
+        liquidGlass={liquidGlassPreview}
+      />
 
       <main id="main">
         <section className="hero sectionContainer" data-snap-section>
@@ -216,7 +227,7 @@ export function SitePage({ locale }: Props) {
             <div className="heroSupport">
               <p data-text-reveal="body">{copy.heroBody}</p>
               <div className="buttonRow">
-                <a
+                <PreviewLink
                   className="button buttonPrimary"
                   href={microsoftStoreUrl}
                   target="_blank"
@@ -224,12 +235,12 @@ export function SitePage({ locale }: Props) {
                 >
                   {copy.storeLabel}
                   <ExternalArrow />
-                </a>
+                </PreviewLink>
               </div>
             </div>
           </div>
 
-          <div className="heroMedia">
+          <div className="heroMedia" id={liquidGlassPreview ? "glass-over-hero" : undefined}>
             <ResponsiveImage
               fallbackSrc="/images/product-hero-v2-2x.png"
               srcSet={heroSrcSet}
@@ -425,7 +436,7 @@ export function SitePage({ locale }: Props) {
             <h2 data-text-reveal="title">{copy.closing.title}</h2>
             <p data-text-reveal="body">{copy.closing.body}</p>
             <div className="buttonRow">
-              <a
+              <PreviewLink
                 className="button buttonPrimary"
                 href={githubUrl}
                 target="_blank"
@@ -433,8 +444,8 @@ export function SitePage({ locale }: Props) {
               >
                 {copy.closing.button}
                 <ExternalArrow />
-              </a>
-              <a
+              </PreviewLink>
+              <PreviewLink
                 className="button buttonSecondary"
                 href={microsoftStoreUrl}
                 target="_blank"
@@ -442,7 +453,7 @@ export function SitePage({ locale }: Props) {
               >
                 {copy.closing.storeButton}
                 <ExternalArrow />
-              </a>
+              </PreviewLink>
             </div>
           </div>
         </section>
