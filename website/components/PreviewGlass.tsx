@@ -11,8 +11,8 @@ export function PreviewAction({ children, primary }: { children: ReactElement; p
   return <GlassButton asChild material={primary ? "tinted" : "clear"} tint={primary ? 0.84 : 0.36}>{children}</GlassButton>;
 }
 
-export function PreviewPanel() {
-  return preview ? <GlassCard aria-hidden="true" className="previewPanel" tint={0.72} blur={4} /> : null;
+export function PreviewPanel({ frosted = false }: { frosted?: boolean }) {
+  return preview ? <GlassCard aria-hidden="true" className="previewPanel" tint={0.72} blur={frosted ? 16 : 4} optics={frosted ? { dark: { tintColor: "#ffffff" } } : undefined} /> : null;
 }
 
 export function PreviewLink(props: ComponentProps<"a">) {

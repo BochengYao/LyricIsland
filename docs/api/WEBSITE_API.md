@@ -17,6 +17,7 @@
 | `/api/app-update` | `GET` | 桌面端更新弹窗配置 | 公开只读 |
 | `/api/incentives/public` | `GET` | 激励活动公开数据 | 公开只读 |
 | `/api/incentives/submissions` | `POST` | 激励活动提交 | 公开输入，服务端校验 |
+| `/api/song-nominations` | `POST` | [彩蛋歌曲提名](../../website/docs/song-nominations.md) | 匿名写入，服务端限频与校验，不公开读取；仅存储确认后返回 201 |
 | `/api/incentives/likes` | `POST` | 点赞交互 | 公开输入，服务端限权 |
 | `/api/incentives/admin/login` | `POST` | 建立管理员会话 | 管理员认证 |
 | `/api/incentives/admin/logout` | `POST` | 结束管理员会话 | 已认证会话 |
@@ -25,6 +26,7 @@
 | `/api/incentives/admin/app-update` | `GET`、`PUT` | 管理桌面端更新弹窗 | 管理员 |
 | `/api/incentives/admin/previews` | `GET`、`POST`、`PATCH` | 管理预览内容 | 管理员 |
 | `/api/incentives/admin/submissions` | `GET`、`PATCH`、`DELETE` | 审核提交 | 管理员 |
+| `/api/incentives/admin/song-nominations` | `GET`、`PATCH` | [歌曲提名列表、未读提醒及已读状态](../../website/docs/song-nominations.md) | 管理员，同源，不缓存 |
 | `/api/incentives/admin/translate` | `POST` | 管理端翻译辅助 | 管理员，依赖服务端配置 |
 
 ## 本地化内容字段

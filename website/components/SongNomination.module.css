@@ -1,0 +1,93 @@
+.trigger,
+.primary,
+.close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border: none;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.trigger,
+.primary {
+  padding: 10px 22px;
+  background: var(--ink);
+  color: var(--white);
+  font-weight: 500;
+}
+.trigger { gap: 7px; font-size: 14px; }
+.trigger > span { font-size: 19px; line-height: 1; }
+.primary { width: 100%; font-size: 16px; min-height: 48px; }
+.primary:disabled { opacity: .65; cursor: wait; }
+.trigger:hover, .primary:enabled:hover { background: #393735; }
+
+:global(html):has(.dialog[open]) { overflow: hidden; }
+.dialog {
+  width: min(510px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 28px;
+  background: var(--surface);
+  box-shadow: 0 24px 80px rgb(20 20 19 / 18%);
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+.dialog::backdrop { background: rgb(20 20 19 / 36%); backdrop-filter: blur(8px); }
+.sheet { padding: 34px; }
+.close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 44px;
+  font-size: 25px;
+  line-height: 1;
+  background: var(--canvas);
+}
+.close:hover { background: var(--whisper); }
+.kicker { display: flex; align-items: center; gap: 9px; padding-right: 48px; font-size: 14px; }
+.kicker svg { color: var(--orbit); font-size: 24px; }
+.dialog h2 {
+  font-size: clamp(24px, 4vw, 32px);
+  line-height: 1.25;
+  text-wrap: balance;
+  margin: 18px 0 24px;
+}
+.dialog fieldset, .pair { display: grid; gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.pair { grid-template-columns: 1fr 1fr; }
+.dialog label { display: grid; gap: 6px; min-width: 0; font-size: 14px; }
+.dialog small { color: var(--muted); margin-inline-start: 5px; font-size: 12px; }
+.dialog input:not([hidden]), .dialog textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.dialog textarea { resize: vertical; }
+.dialog input::placeholder, .dialog textarea::placeholder { color: var(--muted); font-size: 14px; }
+.dialog input:focus, .dialog textarea:focus { outline: 2px solid var(--ink); outline-offset: 2px; }
+.note, .error { font-size: 13px; line-height: 1.55; margin: 16px 0; color: var(--muted); }
+.error { color: #982f19; }
+.receipt { line-height: 1.6; overflow-wrap: anywhere; margin-bottom: 30px; }
+@media (max-width: 500px) {
+  .trigger { padding-inline: 12px; gap: 4px; font-size: 13px; }
+  .pair { grid-template-columns: 1fr; }
+  .dialog { border-radius: 22px; }
+  .sheet { padding: 24px 20px; }
+  .close { top: 12px; right: 12px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] { animation: appear 180ms ease-out; }
+  @keyframes appear { from { opacity: 0; transform: translateY(5px) scale(.99); } }
+}

@@ -9,13 +9,23 @@ const source = process.argv[2];
 if (!source || source.startsWith("--")) throw new Error("Pass the release client's Assets/SongEffects/catalog.json path.");
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sourcePath = resolve(source);
-const catalog = JSON.parse(await readFile(sourcePath, "utf8"));
+const sourceText = await readFile(sourcePath, "utf8");
+const catalog = JSON.parse(sourceText);
+const provenance = JSON.parse(await readFile(resolve(root, "data/song-effect-source.json"), "utf8"));
 if (catalog.schemaVersion !== 1 || !Array.isArray(catalog.entries)) throw new Error("Unsupported catalog schema.");
 const ids = new Set();
 const assets = new Set();
 for (const entry of catalog.entries) {
-  if (!entry.id || ids.has(entry.id) || !entry.match?.titleBase || !entry.match.artistAliases?.length || !entry.effect?.assets?.length) throw new Error(`Invalid song entry: ${entry.id}`);
+  if (!entry.id || ids.has(entry.id) || !entry.match?.titleBase || !entry.match.artistAliases?.length || !Array.isArray(entry.effect?.assets)) throw new Error(`Invalid song entry: ${entry.id}`);
   ids.add(entry.id);
+  // The Super previews are drawn directly on Canvas. Validate the exact
+  // native asset list but don't copy desktop-only bitmaps or cue timelines.
+  const nativeAssets = provenance.proceduralPreviews[entry.effect.type];
+  if (Array.isArray(nativeAssets)) {
+    if (JSON.stringify(nativeAssets) !== JSON.stringify(entry.effect.assets)) throw new Error("Review native assets for " + entry.id);
+    continue;
+  }
+  if (!entry.effect.assets.length) throw new Error("No preview for " + entry.id);
   for (const asset of entry.effect.assets) {
     if (basename(asset) !== asset || !asset.endsWith(".svg")) throw new Error(`Invalid asset: ${asset}`);
     assets.add(asset);
@@ -28,7 +38,6 @@ if (process.argv.includes("--check")) {
   for (const asset of assets) {
     if (!(await readFile(resolve(dirname(sourcePath), asset))).equals(await readFile(resolve(assetTarget, asset)))) throw new Error(`Asset differs: ${asset}`);
   }
-  const provenance = JSON.parse(await readFile(resolve(root, "data/song-effect-source.json"), "utf8"));
   const fullscreen = resolve(dirname(sourcePath), "../../Fullscreen");
   for (const [file, expected] of Object.entries(provenance.renderers)) {
     const actual = createHash("sha256").update(await readFile(resolve(fullscreen, file))).digest("hex");
@@ -36,7 +45,7 @@ if (process.argv.includes("--check")) {
   }
   console.log(`Verified ${ids.size} songs, ${assets.size} assets and ${Object.keys(provenance.renderers).length} renderer/matcher source hashes against the release client.`);
 } else {
-  await writeFile(target, JSON.stringify(catalog, null, 2) + "\n");
+  await writeFile(target, sourceText);
   await mkdir(assetTarget, { recursive: true });
   for (const asset of assets) await copyFile(resolve(dirname(sourcePath), asset), resolve(assetTarget, asset));
   console.log(`Synced ${ids.size} songs. Review display metadata in data/easter-songs.ts and the version note before publishing.`);

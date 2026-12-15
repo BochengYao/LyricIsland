@@ -1130,7 +1130,8 @@ export function AdminPromoCodes({ embedded = false }: AdminPromoCodesProps = {})
       <AdminNav
         active="promo-codes"
         onNavigate={(panel) => {
-          if (panel === "feedback") window.location.href = "/admin";
+          if (panel === "nominations") window.location.href = "/admin/#nominations";
+          if (panel === "submissions") window.location.href = "/admin";
         }}
         onLogout={logout}
       />

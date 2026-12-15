@@ -11,7 +11,7 @@ export function LiquidGlassNavSurface() {
     if (!target) return;
 
     const nav = target.closest("nav");
-    const hero = document.getElementById("glass-over-hero");
+    const hero = document.querySelector<HTMLElement>("[data-glass-hero]");
     const section = hero?.closest("section");
     if (!nav || !hero || !section) return;
 
@@ -24,13 +24,6 @@ export function LiquidGlassNavSurface() {
       nav.toggleAttribute("data-glass-over-hero", heroBox.top <= navCenter && visibleBottom > navCenter);
     };
 
-    const showHero = () => {
-      if (window.location.hash === "#glass-over-hero") {
-        hero.scrollIntoView({ block: "start", behavior: "instant" });
-      }
-    };
-    const initialFrame = requestAnimationFrame(showHero);
-    window.addEventListener("hashchange", showHero);
     const layoutObserver = new ResizeObserver(updateForeground);
     layoutObserver.observe(nav);
     layoutObserver.observe(hero);
@@ -39,8 +32,6 @@ export function LiquidGlassNavSurface() {
     updateForeground();
 
     return () => {
-      cancelAnimationFrame(initialFrame);
-      window.removeEventListener("hashchange", showHero);
       layoutObserver.disconnect();
       window.removeEventListener("scroll", updateForeground);
       nav.removeAttribute("data-glass-over-hero");
@@ -49,7 +40,7 @@ export function LiquidGlassNavSurface() {
 
   return (
     <div ref={surface} className="liquidGlassNavSurface" aria-hidden="true">
-      <GlassCard blur={0} tint={0.1} optics={{
+      <GlassCard data-glass-fixed="" blur={0} tint={0.1} optics={{
         bendCurve: 6, bendDepth: 0.64, refraction: 0.65, saturation: 1.08,
         light: 0.6, borderColor: "#ffffff", borderAlpha: 0.65, borderWidth: 1.1,
       }} />

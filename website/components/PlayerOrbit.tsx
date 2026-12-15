@@ -8,6 +8,7 @@ type Props = {
 };
 
 type OrbitGeometry = {
+  compact: boolean;
   width: number;
   height: number;
   centerX: number;
@@ -26,9 +27,11 @@ type ArcSample = {
 const ORBIT_HEIGHT = 340;
 const ORBIT_CENTER_Y = 260;
 const ORBIT_DURATION_MS = 36_000;
+const COMPACT_ORBIT_DURATION_MS = 31_000;
 const SAMPLE_COUNT = 720;
 
 const initialGeometry: OrbitGeometry = {
+  compact: false,
   width: 1000,
   height: ORBIT_HEIGHT,
   centerX: 500,
@@ -98,25 +101,29 @@ export function PlayerOrbit({ label, players }: Props) {
       return;
     }
 
-    const motionQuery = window.matchMedia("(min-width: 1024px) and (prefers-reduced-motion: no-preference)");
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: no-preference)");
+    const desktopQuery = window.matchMedia("(min-width: 1024px)");
     let animationFrame = 0;
     let startedAt = window.performance.now();
+    let compactSpacing = 0;
     let arc = buildArcSamples(initialGeometry.outerRadiusX, initialGeometry.outerRadiusY);
 
     const measure = () => {
       const pills = pillRefs.current.filter((pill): pill is HTMLSpanElement => Boolean(pill));
+      const compact = !desktopQuery.matches;
       const width = shell.clientWidth;
-      const height = Math.max(ORBIT_HEIGHT, shell.clientHeight);
-      const halfWidth = Math.max(72, ...pills.map((pill) => pill.offsetWidth / 2));
-      const halfHeight = Math.max(26, ...pills.map((pill) => pill.offsetHeight / 2));
-      const centerY = Math.max(ORBIT_CENTER_Y, height - 80);
+      const height = compact ? shell.clientHeight : Math.max(ORBIT_HEIGHT, shell.clientHeight);
+      const halfWidth = Math.max(compact ? 0 : 72, ...pills.map((pill) => pill.offsetWidth / 2));
+      const halfHeight = Math.max(compact ? 0 : 26, ...pills.map((pill) => pill.offsetHeight / 2));
+      const centerY = compact ? height : Math.max(ORBIT_CENTER_Y, height - 80);
       const nextGeometry: OrbitGeometry = {
+        compact,
         width,
         height,
         centerX: width / 2,
         centerY,
-        outerRadiusX: Math.max(width * 0.28, width / 2 - halfWidth - 14),
-        outerRadiusY: centerY - halfHeight - 12,
+        outerRadiusX: compact ? Math.max(0, width / 2 - halfWidth - 4) : Math.max(width * 0.28, width / 2 - halfWidth - 14),
+        outerRadiusY: centerY - halfHeight - (compact ? 4 : 12),
         innerRadiusX: 0,
         innerRadiusY: 0
       };
@@ -124,6 +131,9 @@ export function PlayerOrbit({ label, players }: Props) {
       nextGeometry.innerRadiusY = Math.max(nextGeometry.outerRadiusY - 60, nextGeometry.outerRadiusY * 0.68);
       geometryRef.current = nextGeometry;
       arc = buildArcSamples(nextGeometry.outerRadiusX, nextGeometry.outerRadiusY);
+      // Fit up to five labels on the upper arc, reserving room for the widest pill at turns.
+      const minGap = Math.hypot(halfWidth * 2, halfHeight * 2) + 6;
+      compactSpacing = Math.min(1 / orbitPlayers.length, Math.max(1 / 10, minGap / arc.totalLength));
       setGeometry(nextGeometry);
     };
 
@@ -141,21 +151,25 @@ export function PlayerOrbit({ label, players }: Props) {
       }
 
       const currentGeometry = geometryRef.current;
-      const elapsedProgress = ((time - startedAt) / ORBIT_DURATION_MS) % 1;
       const playerCount = orbitPlayers.length;
+      const spacing = currentGeometry.compact ? compactSpacing : 1 / (playerCount * 2);
+      const duration = currentGeometry.compact ? COMPACT_ORBIT_DURATION_MS : ORBIT_DURATION_MS;
+      // Recycle mobile labels just outside the visible arc, keeping their speed independent of spacing.
+      const cycle = currentGeometry.compact ? spacing * playerCount : 1;
+      const elapsedProgress = (time - startedAt) / duration;
 
       pillRefs.current.forEach((pill, index) => {
-        if (!pill) {
+        if (!pill || (currentGeometry.compact && index >= playerCount)) {
           return;
         }
 
-        const playerIndex = index % playerCount;
-        const duplicateOffset = index >= playerCount ? 0.5 : 0;
-        const phase = playerIndex / (playerCount * 2) + duplicateOffset;
-        const progress = (elapsedProgress + phase) % 1;
+        const progress = (elapsedProgress + index * spacing) % cycle;
         const point = pointAtProgress(currentGeometry, arc.samples, arc.totalLength, progress);
-        const lowerDepth = Math.max(0, point.y - currentGeometry.centerY);
-        const opacity = Math.max(0, 1 - lowerDepth / 42);
+        const depth = point.y - currentGeometry.centerY;
+        // Fade before the bottom edge on mobile so no label gets cut in half.
+        const opacity = currentGeometry.compact
+          ? Math.min(1, Math.max(0, (-depth - 22) / 14))
+          : Math.max(0, 1 - Math.max(0, depth) / 42);
 
         pill.style.transform = `translate3d(${point.x}px, ${point.y}px, 0) translate(-50%, -50%)`;
         pill.style.opacity = opacity.toFixed(3);
@@ -167,6 +181,7 @@ export function PlayerOrbit({ label, players }: Props) {
     const restartMotion = () => {
       window.cancelAnimationFrame(animationFrame);
       startedAt = window.performance.now();
+      shell.toggleAttribute("data-orbit-motion", motionQuery.matches);
       measure();
       if (motionQuery.matches) {
         animationFrame = window.requestAnimationFrame(animate);
@@ -177,11 +192,15 @@ export function PlayerOrbit({ label, players }: Props) {
 
     const resizeObserver = new ResizeObserver(measure);
     resizeObserver.observe(shell);
+    pillRefs.current.slice(0, orbitPlayers.length).forEach((pill) => {
+      if (pill) resizeObserver.observe(pill);
+    });
     motionQuery.addEventListener("change", restartMotion);
     restartMotion();
 
     return () => {
       window.cancelAnimationFrame(animationFrame);
+      shell.removeAttribute("data-orbit-motion");
       resizeObserver.disconnect();
       motionQuery.removeEventListener("change", restartMotion);
     };
@@ -205,7 +224,7 @@ export function PlayerOrbit({ label, players }: Props) {
         />
         <ellipse
           cx={geometry.centerX}
-          cy={geometry.centerY + 20}
+          cy={geometry.centerY + (geometry.compact ? 0 : 20)}
           rx={geometry.innerRadiusX}
           ry={geometry.innerRadiusY}
         />

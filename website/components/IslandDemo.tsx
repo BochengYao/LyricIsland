@@ -6,6 +6,8 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent
 } from "react";
+import { GlassLayer } from "@/lib/vendor/bilal-glass/glass-layer";
+import { GlassLens } from "@/lib/vendor/bilal-glass/glass-lens";
 import type { SiteCopy } from "@/data/site-copy";
 
 type Props = {
@@ -13,6 +15,9 @@ type Props = {
 };
 
 type PlaybackState = "playing" | "idle";
+
+const glassPreview = process.env.NEXT_PUBLIC_LIQUID_GLASS_PREVIEW === "1";
+const playbackOptions = ["playing", "idle"] as const;
 
 const avoidanceSettings = {
   auraSize: 86,
@@ -122,21 +127,45 @@ export function IslandDemo({ copy }: Props) {
           aria-label={copy.playbackLabel}
         >
           <span className="demoControlLabel">{copy.playbackLabel}</span>
-          <div className="segmentedControl">
-            <button
-              type="button"
-              aria-pressed={playback === "playing"}
-              onClick={() => setPlaybackState("playing")}
-            >
-              {copy.playing}
-            </button>
-            <button
-              type="button"
-              aria-pressed={playback === "idle"}
-              onClick={() => setPlaybackState("idle")}
-            >
-              {copy.idle}
-            </button>
+          <div
+            className="segmentedControl"
+            data-glass-host={glassPreview ? "" : undefined}
+            role={glassPreview ? "radiogroup" : undefined}
+            aria-label={glassPreview ? copy.playbackLabel : undefined}
+          >
+            {glassPreview && (
+              <GlassLayer
+                tint={0.28}
+                blur={0}
+                swell={false}
+                optics={{ light: 0.26, shadow: 0.18, mirror: 0.12, inner: 0.4, dispersion: 0 }}
+              />
+            )}
+            {glassPreview && <GlassLens value={playback} />}
+            {playbackOptions.map(option => {
+              const selected = playback === option;
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  role={glassPreview ? "radio" : undefined}
+                  aria-checked={glassPreview ? selected : undefined}
+                  aria-pressed={glassPreview ? undefined : selected}
+                  tabIndex={glassPreview && !selected ? -1 : 0}
+                  onClick={() => setPlaybackState(option)}
+                  onKeyDown={event => {
+                    if (!glassPreview || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+                    event.preventDefault();
+                    const next = option === "playing" ? "idle" : "playing";
+                    setPlaybackState(next);
+                    event.currentTarget.parentElement?.querySelectorAll("button")[playbackOptions.indexOf(next)].focus();
+                  }}
+                >
+                  {glassPreview && selected && <span data-glass-highlight="" />}
+                  <span>{copy[option]}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

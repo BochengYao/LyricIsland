@@ -2780,14 +2780,17 @@ function createEngine(): GlassEngine | null {
       const aw = Math.max(2, Math.ceil((m.width + 2 * reach) * AROUND_SCALE))
       const ah = Math.max(2, Math.ceil((m.height + 2 * reach) * AROUND_SCALE))
       const now = performance.now()
-      if (refresh || (f.live && repaint) || a.w !== aw || a.h !== ah || a.reach !== reach) a.due = true
-      if (a.due && a.w && v.around === 'moving' && !f.live) {
+      // A fixed lens sees a different scene on each scroll repaint. Reuse the
+      // engine's scheduled frame and avoid continuous rendering while idle.
+      const fixed = v.canvas.parentElement?.hasAttribute('data-glass-fixed')
+      if (refresh || ((fixed || f.live) && repaint) || a.w !== aw || a.h !== ah || a.reach !== reach) a.due = true
+      if (a.due && a.w && v.around === 'moving' && !fixed && !f.live) {
         // What surrounds it is still changing (see `around` on GlassView): the picture it has is
         // kept until that rests, and the one who said so says when.
-      } else if (a.due && a.w && busy && !f.live && now - a.at < AROUND_WAIT) {
+      } else if (a.due && a.w && busy && !fixed && !f.live && now - a.at < AROUND_WAIT) {
         // It waits for all to be still (see AROUND_WAIT): the picture it has is kept meanwhile.
         a.busy = true
-      } else if (a.due && a.w && now - a.at < AROUND_EVERY) {
+      } else if (a.due && a.w && !fixed && now - a.at < AROUND_EVERY) {
         if (!a.timer)
           a.timer = window.setTimeout(
             () => {
@@ -2815,7 +2818,7 @@ function createEngine(): GlassEngine | null {
         // goes on from what it shows on this frame. `live` glass takes one picture after another,
         // and goes from each to the next at an even pace, in the time between two.
         if (a.since && now - a.since >= a.over) settle(a)
-        const over = Math.max(0, f.live ? Math.min(MIRROR.fade, AROUND_EVERY) : MIRROR.fade)
+        const over = fixed ? 0 : Math.max(0, f.live ? Math.min(MIRROR.fade, AROUND_EVERY) : MIRROR.fade)
         const same = a.pic.tex !== null && a.w === aw && a.h === ah && a.reach === reach
         const glanced = over > 0 ? glanceOf(around.canvas) : null
         if (same && glanced && a.glance && unlike(glanced, a.glance) && mixerOf()) {

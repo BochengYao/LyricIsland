@@ -1,4 +1,5 @@
 "use client";
+import { PreviewAction } from "./PreviewGlass";
 import { useEffect, useRef, useState } from "react";
 import { songEffectName, type EasterSong } from "@/data/easter-songs";
 import { playCopy } from "@/data/easter-play-copy";
@@ -36,7 +37,7 @@ export function SongEffectClue({ song, locale, answered }: { song: EasterSong; l
       {!ready && !failed && <span className={styles.sceneMessage} role="status">{copy.loading}</span>}
       {failed && <span className={styles.sceneMessage} role="status">{copy.effectFailed}</span>}
     </div>
-    <figcaption><span>{!answered && copy.watchClue}</span><button type="button" onClick={() => setReplay(previous => previous + 1)} disabled={!ready && !failed}>{failed ? copy.retry : copy.replay} ↻</button></figcaption>
+    <figcaption><span>{!answered && copy.watchClue}</span><PreviewAction><button type="button" onClick={() => setReplay(previous => previous + 1)} disabled={!ready && !failed}>{failed ? copy.retry : copy.replay} ↻</button></PreviewAction></figcaption>
     {failed && <p className={styles.clueFallback}>{songEffectName(song, locale)}</p>}
   </figure>;
 }

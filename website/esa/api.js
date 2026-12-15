@@ -1,3 +1,5 @@
+import { handleSongNomination, handleAdminNominations } from "../lib/song-nominations.mjs";
+
 // This source is converted into esa-dist/entry.js during deployment.
 // Build-time placeholders are injected only into the server-side function artifact.
 const CONFIG = Object.freeze({
@@ -2657,6 +2659,10 @@ async function handleAdminPromoCodeDetail(request, id) {
 
 async function handleRequest(request) {
   const path = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
+  if (path === "/api/song-nominations") return handleSongNomination(request, CONFIG);
+  if (path === "/api/incentives/admin/song-nominations") {
+    return handleAdminNominations(request, CONFIG, isAdminRequest, isSameOrigin);
+  }
   if (path === "/api/access" && request.method === "POST") {
     return handleAccess(request);
   }

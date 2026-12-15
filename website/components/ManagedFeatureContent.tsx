@@ -121,11 +121,11 @@ function VersionPicker({
     return (
       <div className="versionPicker">
         <GlassDropdownMenu tempo="quick">
-          <GlassDropdownMenuTrigger className="versionPickerTrigger" aria-label={label}>
+          <GlassDropdownMenuTrigger className="versionPickerTrigger" data-rounded-seam="" aria-label={label}>
             <strong>{selected.label}</strong>
             <svg viewBox="0 0 12 8" aria-hidden="true"><path d="m1 1 5 5 5-5" /></svg>
           </GlassDropdownMenuTrigger>
-          <GlassDropdownMenuContent className="glassLanguages glassVersions" aria-label={label}>
+          <GlassDropdownMenuContent className="glassMenuPanel glassVersions" aria-label={label}>
             {versions.map(version => (
               <GlassDropdownMenuItem key={version.key} className="languageMenuOption"
                 data-current={version.key === selectedKey || undefined}

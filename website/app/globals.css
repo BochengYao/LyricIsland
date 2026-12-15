@@ -377,6 +377,7 @@ html[lang="en"] :where(
 
 .siteHeader--liquidGlass .floatingNav {
   --label-color: #181719;
+  --nav-glass-surface: var(--canvas);
   --label-shadow: 0 0 2px white, 0 1px 5px rgba(255, 255, 255, 0.9);
   position: relative;
   z-index: 0;
@@ -387,6 +388,7 @@ html[lang="en"] :where(
 
 .siteHeader--liquidGlass .floatingNav[data-glass-over-hero] {
   --label-color: white;
+  --nav-glass-surface: #080d1a;
   --label-shadow: 0 1px 2px #080d1a, 0 0 4px rgba(8, 13, 26, 0.85);
 }
 
@@ -415,22 +417,18 @@ html[lang="en"] :where(
 .siteHeader--liquidGlass .logoLockup > span:last-child,
 .siteHeader--liquidGlass .logoLockup small,
 .siteHeader--liquidGlass .desktopNavLinks a,
-.siteHeader--liquidGlass .navActions > .languageMenu > .languageMenuTrigger {
+.siteHeader--liquidGlass .languageGlassGroup {
   color: var(--label-color);
   text-shadow: var(--label-shadow);
 }
 
-.siteHeader--liquidGlass .navActions > .languageMenu > .languageMenuTrigger {
+.siteHeader--liquidGlass .languageGlassGroup {
   background: transparent;
   border-color: color-mix(in srgb, currentColor 26%, transparent);
 }
 
 .siteHeader--liquidGlass .desktopNavLinks a::after {
   background: currentColor;
-}
-
-.siteHeader--liquidGlass .mobileMenu summary {
-  --ink: var(--label-color);
 }
 
 .liquidGlassNavSurface {
@@ -454,29 +452,61 @@ html[lang="en"] :where(
 }
 
 .previewPanel { z-index: -1; }
-.recognitionBubble:has(> .previewPanel),
-.mobileMenuPanel:has(> .previewPanel) {
+.recognitionBubble:has(> .previewPanel) {
   isolation: isolate;
   background: transparent;
 }
 .previewPanel:not([data-glass-ready]) { background: rgba(255,255,255,.9); }
-.recognitionBubbleLink[data-glass-host] { border-radius: 999px; padding: 0 18px; }
-.recognitionBubbleClose[data-glass-host] { color: var(--ink); }
 .button[data-glass-host] { cursor: pointer; transition: none; }
 .button[data-glass-host]:is(:hover,:active) { transform: none; }
 .buttonSecondary[data-glass-host]:hover { color: var(--ink); background: white; }
-.faqQuestion button[data-glass-host] {
-  border-radius: 32px;
-  min-height: 68px;
-  margin-block: 10px;
-  padding: 10px 16px 10px 24px;
-}
-.languageMenuTrigger[data-glass-host] > .inline-flex {
+.languageGlassGroup,
+.languageReveal,
+.languageReveal > span {
   display: inline-flex;
   align-items: center;
-  gap: inherit;
+  justify-content: center;
 }
-.glassLanguages {
+.languageGlassGroup {
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+.languageReveal {
+  min-width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  text-shadow: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.languageReveal svg { width: 21px; height: 21px; flex: none; }
+.languageReveal > span > span {
+  display: block;
+  overflow: hidden;
+  interpolate-size: numeric-only;
+}
+.languageReveal > span > span > span {
+  display: block;
+  width: max-content;
+  padding-inline-start: var(--glass-gap);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .languageReveal { transition: padding 320ms cubic-bezier(.4, 0, .6, 1); }
+  .languageReveal > span > span {
+    transition: width 320ms cubic-bezier(.4, 0, .6, 1), opacity 320ms cubic-bezier(.4, 0, .6, 1);
+  }
+}
+@media (min-width: 1101px) {
+  .siteHeader--liquidGlass .languageMenu { min-width: 128px; justify-content: flex-end; }
+}
+.glassMenuPanel {
   padding: 7px;
   min-width: 184px;
   border: none;
@@ -484,9 +514,15 @@ html[lang="en"] :where(
   color: var(--ink);
   font: inherit;
   outline: none;
+  text-shadow: 0 0 2px var(--surface), 0 1px 4px var(--canvas);
 }
-.glassLanguages[data-glass-tone="dark"] { color: white; }
-.glassLanguages .languageMenuOption {
+.glassMenuPanel[data-glass-popup][data-glass-off] { background: color-mix(in srgb, var(--canvas) 36%, transparent); }
+.glassMenuPanel[data-glass-popup][data-glass-off][data-glass-tone="dark"] { background: color-mix(in srgb, var(--ink) 36%, transparent); }
+.glassMenuPanel[data-glass-tone="dark"] {
+  color: white;
+  text-shadow: 0 0 2px var(--ink), 0 1px 4px var(--ink);
+}
+.glassMenuPanel .languageMenuOption {
   position: relative;
   cursor: pointer;
   gap: 16px;
@@ -494,7 +530,7 @@ html[lang="en"] :where(
   white-space: nowrap;
   outline: none;
 }
-.glassLanguages .languageMenuOption:is([data-current],[data-highlighted],:hover) {
+.glassMenuPanel .languageMenuOption:is([data-current],[data-highlighted],:hover) {
   background: color-mix(in srgb, currentColor 9%, transparent);
 }
 
@@ -504,7 +540,7 @@ html[lang="en"] :where(
   align-items: center;
   justify-content: space-between;
 }
-.glassVersions [data-glass-list] { max-height: min(45vh, 320px); overflow-y: auto; }
+.glassMenuPanel.glassVersions [data-glass-list] { max-height: min(45vh, 320px); }
 .incentiveTabs[data-glass-host]::before { content: none; }
 .incentiveTabs[data-glass-host] { overflow: visible; }
 .incentiveTabs[data-glass-host] button { z-index: auto; transition: none; }
@@ -521,17 +557,14 @@ html[lang="en"] :where(
 .contributionForm [data-glass-host] input { min-height: 0; height: 100%; padding: 0; background: transparent; border: 0; }
 .contributionForm [data-glass-host]:focus-within { outline: 2px solid var(--ink); }
 
-.siteHeader--liquidGlass .languageMenu .languageMenuTrigger[data-glass-tone="dark"],
 .versionPickerTrigger[data-glass-tone="dark"],
-.buttonSecondary[data-glass-tone="dark"],
-.recognitionBubble [data-glass-tone="dark"]:is(a,button),
-.faqQuestion button[data-glass-tone="dark"] {
+.buttonSecondary[data-glass-tone="dark"] {
   color: white;
   text-shadow: 0 1px 2px #080d1a, 0 0 4px rgba(8, 13, 26, .85);
 }
 .contributionForm [data-glass-tone="dark"] input { color: white; }
 
-#glass-over-hero {
+[data-glass-hero] {
   scroll-margin-top: 40px;
 }
 
@@ -798,7 +831,7 @@ html[lang="en"] :where(
   transform: translateY(-3.75px) rotate(-45deg);
 }
 
-.mobileMenuPanel {
+details > .mobileMenuPanel {
   position: absolute;
   top: 60px;
   right: 0;
@@ -819,8 +852,59 @@ html[lang="en"] :where(
   border-bottom: 1px solid var(--line);
 }
 
-.mobileMenuPanel a:last-child {
-  border-bottom: 0;
+.mobileMenuPanel a:last-child { border-bottom: 0; }
+
+.mobileMenuTrigger {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--label-color);
+  background: transparent;
+  cursor: pointer;
+}
+.menuBars { display: grid; gap: 5px; }
+.menuBars span { width: 17px; height: 1.5px; background: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .menuBars span { transition: transform 180ms ease; }
+}
+.mobileMenuTrigger[aria-expanded="true"] .menuBars span:first-child { transform: translateY(3.25px) rotate(45deg); }
+.mobileMenuTrigger[aria-expanded="true"] .menuBars span:last-child { transform: translateY(-3.25px) rotate(-45deg); }
+.glassMenuPanel.mobileMenuPanel { width: min(260px, calc(100vw - 40px)); }
+.glassMenuPanel [data-glass-list] {
+  max-height: calc(100dvh - 126px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.siteHeader--liquidGlass .floatingNav[data-glass-nav] :is(.languageGlassGroup, .languageReveal, .mobileMenuTrigger) {
+  color: #181719;
+  transition-property: none;
+}
+.siteHeader--liquidGlass .floatingNav[data-glass-nav][data-glass-over-hero] :is(.languageGlassGroup, .languageReveal, .mobileMenuTrigger) {
+  color: #fff;
+}
+.siteHeader--liquidGlass .floatingNav[data-glass-nav] .languageReveal {
+  transition-property: padding;
+}
+.glassMenuPanel.mobileMenuPanel a {
+  border: 0;
+  border-radius: 18px;
+  min-height: 44px;
+  padding-inline: 14px;
+  cursor: pointer;
+  outline: none;
+}
+.glassMenuPanel.mobileMenuPanel a:is([data-highlighted], :hover, :focus-visible, [aria-current]) {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.glassMenuPanel .navFeatureLink::before { inset-inline: 14px; bottom: 5px; }
+.glassMenuPanel[data-glass-tone="dark"] .navFeatureLink { color: #ffdf90; }
+@media (max-width: 359px) {
+  .floatingNav .brandLink .logoLockup strong { font-size: 14px; }
+  .floatingNav .languageMenuTrigger svg { display: none; }
 }
 
 .hero {
@@ -1436,6 +1520,26 @@ html[lang="en"] :where(
   background: var(--ink);
   color: var(--canvas);
 }
+
+.segmentedControl[data-glass-host] {
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  isolation: isolate;
+  position: relative;
+}
+.segmentedControl[data-glass-host] button {
+  position: relative;
+  color: var(--ink);
+}
+.segmentedControl [data-glass-highlight] {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(211, 204, 197, .72);
+  box-shadow: inset 0 1px 1px #ffffff50, 0 1px 2px #352b210d;
+}
+.segmentedControl[data-glass-moving] [data-glass-highlight] { opacity: 0; }
+.segmentedControl[data-glass-host] button > span:last-child { position: relative; z-index: 20; }
+.segmentedControl[data-glass-host] button[aria-checked="true"] { color: var(--ink); font-weight: 650; }
 
 .demoDesktop {
   position: relative;
@@ -2079,6 +2183,56 @@ html[lang="en"] :where(
 
 .faqGrid h2 {
   white-space: pre-line;
+}
+
+.glassFaq {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.glassFaq [data-glass-accordion-item] {
+  padding-inline: clamp(16px, 2vw, 24px);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.glassFaq [data-glass-tone="dark"] { color: white; }
+.glassFaq [data-glass-accordion-item]:is(:first-child, [data-open]),
+.glassFaq [data-open] + [data-glass-accordion-item] { border-radius: 18px 18px 0 0; }
+.glassFaq [data-glass-accordion-item]:is(:last-child, :has(+ [data-open]), [data-open]) {
+  border-bottom-left-radius: 18px;
+  border-bottom-right-radius: 18px;
+}
+.glassFaq [data-glass-accordion-item][data-open] { margin-block: 10px; }
+.glassFaq [data-closed] + [data-closed] { margin-top: -1px; }
+.glassFaq :is(h2,h3) { margin: 0; }
+.glassQuestion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 76px;
+  gap: 18px;
+  padding: 18px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: clamp(16px, 1.5vw, 20px);
+  font-weight: 550;
+  line-height: 1.45;
+  text-align: start;
+}
+.glassQuestion svg { width: 20px; height: 20px; flex: none; opacity: .72; }
+.glassQuestion[aria-expanded="true"] svg { transform: rotate(180deg); }
+.glassFaq [data-glass-accordion-panel] { overflow: hidden; }
+.glassAnswer { padding-bottom: 22px; line-height: 1.7; font-size: 16px; color: color-mix(in srgb, currentColor 76%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  .glassQuestion svg { transition: transform 200ms ease; }
+  .glassFaq [data-glass-accordion-panel] { transition: visibility 700ms; }
+  .glassFaq [data-glass-accordion-panel][data-closed] { visibility: hidden; }
+  .glassAnswer { transition: opacity 300ms ease, filter 300ms ease; }
+  .glassFaq [data-glass-accordion-panel]:is([data-closed],[data-starting-style]) .glassAnswer { opacity: 0; filter: blur(2px); }
 }
 
 .faqItem {
@@ -2743,33 +2897,42 @@ html[lang="en"] :where(
   }
 
   .playerOrbit {
-    display: flex;
-    flex-wrap: wrap;
-    align-content: flex-start;
-    gap: 10px;
-    height: auto;
+    flex: none;
+    height: clamp(156px, 40vw, 218px);
     min-height: 0;
-    margin-top: 48px;
-    overflow: visible;
-  }
-
-  .playerArcLines,
-  .playerPillDuplicate {
-    display: none;
+    margin-top: 40px;
   }
 
   .playerPill {
-    position: static;
-    max-width: 100%;
-    min-height: 48px;
-    padding: 0 18px;
-    font-size: 14px;
-    white-space: normal;
+    inset: 0 auto auto 0;
+    min-height: clamp(32px, 8vw, 44px);
+    padding: 0 clamp(6px, 1.8vw, 14px);
+    font-size: clamp(11px, 3.1vw, 14px);
+  }
+
+  .playerArcLines {
+    mask-image: linear-gradient(to bottom, black 78%, transparent);
   }
 
   .playerPill7 {
-    background: var(--ink);
-    color: var(--canvas);
+    top: 78%;
+    left: 50%;
+  }
+
+  /* Keep the list readable before hydration and with reduced motion. */
+  .playerOrbit:not([data-orbit-motion]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    height: auto;
+  }
+
+  .playerOrbit:not([data-orbit-motion]) .playerArcLines {
+    display: none;
+  }
+
+  .playerOrbit:not([data-orbit-motion]) .playerPill {
+    position: static;
     transform: none;
   }
 
@@ -2901,8 +3064,7 @@ html[lang="en"] :where(
   }
 
   .desktopNavLinks,
-  .navActions > .languageLink,
-  .navActions > .languageMenu {
+  .navActions > .languageLink {
     display: none;
   }
 
@@ -2919,10 +3081,10 @@ html[lang="en"] :where(
     display: block;
   }
 
-  .mobileMenuPanel .languageMenu {
-    display: inline-flex;
-    margin: 12px;
-  }
+  .siteHeader--liquidGlass .logoLockup > span:last-child { padding-inline: 4px; }
+  .navActions { gap: 6px; }
+  .navActions .languageMenuTrigger { padding-inline: 12px; gap: 6px; font-size: 13px; }
+  .navActions .mobileMenuTrigger { width: 44px; height: 44px; }
 
   .hero {
     padding-top: 136px;
@@ -3189,35 +3351,6 @@ html[lang="en"] :where(
     width: 18px;
     height: 18px;
     margin-right: 8px;
-  }
-
-  .playerOrbit {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    min-height: auto;
-    margin-top: 48px;
-  }
-
-  .playerOrbit::before,
-  .playerOrbit::after {
-    display: none;
-  }
-
-  .playerArcLines {
-    display: none;
-  }
-
-  .playerPill {
-    position: static;
-    min-height: 48px;
-    padding: 0 18px;
-    font-size: 14px;
-  }
-
-  .playerPill7 {
-    background: var(--ink);
-    color: var(--canvas);
   }
 
   .sourcesPanel {
@@ -4572,11 +4705,6 @@ html[lang="en"] :where(
   max-width: 680px;
 }
 
-html:has(.incentivesFooter),
-body:has(.incentivesFooter) {
-  background: var(--ink);
-}
-
 .adminLoading,
 .adminLoginPage {
   display: grid;
@@ -4974,6 +5102,13 @@ body:has(.incentivesFooter) {
 .adminSidebar nav button .alertCount {
   background: #ff6b5f;
   color: #fff;
+}
+
+.adminSidebar nav button .nominationDot {
+  min-width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  background: #f43d43;
 }
 
 .adminTableWrap {

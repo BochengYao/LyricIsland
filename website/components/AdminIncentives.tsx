@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AdminNav } from "@/components/AdminNav";
+import { AdminNominations } from "@/components/AdminNominations";
 import { AdminPromoCodes } from "@/components/AdminPromoCodes";
 import { ExternalArrow } from "@/components/ExternalArrow";
 import { LogoLockup } from "@/components/SitePage";
@@ -47,7 +48,7 @@ import {
 } from "@/lib/release-timing";
 
 type AuthState = "checking" | "login" | "ready";
-type Panel = "submissions" | "features" | "app-update" | "previews" | "access" | "promo-codes";
+type Panel = "nominations" | "submissions" | "features" | "app-update" | "previews" | "access" | "promo-codes";
 type SaveFeedback = { tone: "pending" | "success" | "error"; message: string };
 type PreviewDraft = {
   id?: string;
@@ -596,6 +597,7 @@ export function AdminIncentives() {
   }
 
   useEffect(() => {
+    if (window.location.hash === "#nominations") setPanel("nominations");
     loadData().catch((loadError) => {
       setError(loadError instanceof Error ? loadError.message : "后台数据读取失败");
       setAuth("login");
@@ -1650,7 +1652,7 @@ export function AdminIncentives() {
           <LogoLockup />
           <p className="eyebrow"><span aria-hidden="true">•</span>维护者后台</p>
           <h1>审阅用户提交</h1>
-          <p>登录后可以管理反馈、新功能页、版本预告与访问日志。</p>
+          <p>登录后可以管理反馈、歌曲提名、新功能页、版本预告与访问日志。</p>
           <form onSubmit={login}>
             <label><span>后台密码</span><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></label>
             <button className="button buttonPrimary" type="submit">进入后台</button>
@@ -1669,7 +1671,12 @@ export function AdminIncentives() {
         activePanel={panel}
         pendingCount={pendingSubmissionCount}
         unreadAlerts={unreadAlerts}
-        onNavigate={(navPanel) => setPanel(navPanel as Panel)}
+        onNavigate={(navPanel) => {
+          setPanel(navPanel as Panel);
+          if (navPanel === "nominations" || window.location.hash === "#nominations") {
+            window.history.replaceState(null, "", window.location.pathname + window.location.search + (navPanel === "nominations" ? "#nominations" : ""));
+          }
+        }}
         onLogout={logout}
       />
 
@@ -1682,6 +1689,7 @@ export function AdminIncentives() {
         )}
         {error && <p className="adminError" role="alert">{error}</p>}
 
+        {panel === "nominations" && <AdminNominations onExpired={() => setAuth("login")} />}
         {panel === "submissions" && (
           <>
             <header className="adminPageHeader">

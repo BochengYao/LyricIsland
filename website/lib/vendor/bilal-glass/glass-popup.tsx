@@ -66,15 +66,13 @@ import { GlassStyles, whenSettled, type GlassOptics } from './glass-layer'
 
 const DESIGN_HEIGHT = 120
 /** The control is GlassButton's glass: its tint, no frost, its light and shadow. */
-const TINT = 0.6
-/**
- * The surface wears the glass of everything that opens over the page (a dialog's pane has the same
- * values, glass-dialog.tsx), from the moment it leaves the control. It is tuned over a page of
- * text: a 60% tint, white on a light page and black on a dark one, a 10.25 px frost that lets
- * 11% of the sharp page through and is a little heavier at the rim, what shows through 1.5 times
- * as vivid, and a bend that stays close to the edge.
- */
-const CARD = { tint: 0.6, darkTint: 0.6, dark: [0, 0, 0] as Rgb, blur: 10.25, frostMix: 0.89, frostEdge: 1.15, saturation: 1.5, bendCurve: 12, bendDepth: 0.7 }
+// Match the site's warm canvas and ink, keeping the scene visible through the menu.
+const CARD = {
+  tint: 0.36,
+  light: [243 / 255, 240 / 255, 238 / 255] as Rgb,
+  dark: [20 / 255, 20 / 255, 19 / 255] as Rgb,
+  blur: 6.5, frostMix: 0.92, frostEdge: 0.75, saturation: 1, bendCurve: 4, bendDepth: 0.8,
+}
 /** Under a control painted in its own colour, the surface's tint covers this much. */
 const FILLED = 0.92
 /** The surface has no light of its own: this 0.3 px line draws its edge (black at 8% on light glass, white at 79% on dark), a soft CSS shadow lifts it. */
@@ -95,7 +93,8 @@ export const SURFACE_CARD: { tint: number; blur: number; optics: GlassOptics } =
     saturation: CARD.saturation,
     bendDepth: CARD.bendDepth,
     bendCurve: CARD.bendCurve,
-    dark: { tintColor: '#000000', borderColor: '#ffffff', borderAlpha: LINE.darkAlpha },
+    tintColor: '#f3f0ee',
+    dark: { tintColor: '#141413', borderColor: '#ffffff', borderAlpha: LINE.darkAlpha },
   },
 }
 /** Room around the trigger's own canvas, and around the popup's. */
@@ -337,7 +336,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
   let surface: Rgb = [1, 1, 1]
   let tint: Rgb = [1, 1, 1]
   /** How much of the tint covers the control: Button's, or all of it on a control painted in its own colour. */
-  let cover = TINT
+  let cover = CARD.tint
   /** And how much covers the surface: the card's, or nearly all of it under a painted control, so the list keeps its colour. */
   let cardCover = CARD.tint
   /** The surface's own tint colour: Card's, or the control's on a control painted in its own colour. */
@@ -750,11 +749,13 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     const dpr = window.devicePixelRatio || 1
     const snap = (v: number) => Math.round(v * dpr) / dpr
     const seam = { left: snap(a.left), top: snap(a.top), right: snap(a.right), bottom: snap(a.bottom) }
+    // A pill needs matching curved cuts on both canvases, including the first shared frame.
+    const rounded = host.hasAttribute('data-rounded-seam')
     // A growing shape is drawn by both canvases, each on its side of the control's box, while the
     // label is still there to lie on the glass. Once the label has gone and the glass is the card's,
     // the surface's canvas draws it whole and the control's rests.
     const whole = !!grown && card >= 0.999 && t >= MENU.labelTo
-    return { a, c, sc, stretch, seam, body, blob, t, card, out, sway, ride, lit, edge, morph, grow: grown, onPanel, parted: grows ? whole : morphs ? !!blob && card >= 0.999 : card > 0 && !joined }
+    return { a, c, sc, stretch, seam, rounded, body, blob, t, card, out, sway, ride, lit, edge, morph, grow: grown, onPanel, parted: grows ? whole : morphs ? !!blob && card >= 0.999 : card > 0 && !joined }
   }
   // One measurement per frame. Both canvases draw the same shape, and each writes styles as
   // it draws: a second measurement after those writes would lay the page out again.
@@ -874,13 +875,13 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       bodyX: 0,
       blob: s.blob,
       bevel: DESIGN_HEIGHT * 0.42,
-      // The engine scales the shadow with `strength`, so both leave together as the card arrives.
-      shadow: 0.12 * lerp(0.55, 1, s.t),
+      // Retain the trigger’s bevel as the menu separates. The panel has its own CSS shadow.
+      shadow: 0.12 * lerp(0.55, 1, s.t) * (1 - card),
       shadowSoftness: 34 * lerp(0.6, 1, s.t),
       shadowOffset: 22 * lerp(0.5, 1, s.t),
-      strength: 1 - card,
+      strength: lerp(1, 0.88, card),
       // (Only the surface is frosted, so its rim's frost can be set for the whole lens.)
-      tune: { bendCurve: lerp(1.6, CARD.bendCurve, card), bendDepth: lerp(1, CARD.bendDepth, card), saturation: lerp(1, CARD.saturation, card), frostEdge: CARD.frostEdge, fresnel: 1 - card },
+      tune: { bendCurve: lerp(1.6, CARD.bendCurve, card), bendDepth: lerp(1, CARD.bendDepth, card), saturation: lerp(1, CARD.saturation, card), frostEdge: CARD.frostEdge, fresnel: lerp(1, 0.88, card) },
       color: card > 0 ? mixRgb(tint, cardTint, card) : tint,
       border: card > 0 ? (lightTone ? [0, 0, 0] : [1, 1, 1]) : undefined,
       borderAlpha: card > 0 ? card * (lightTone ? LINE.alpha : LINE.darkAlpha) : undefined,
@@ -1018,13 +1019,16 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
 
   const readColours = () => {
     if (!host || !engine) return
-    const s = engine.resolveColor(surfaceColorOf(host.parentElement))
+    const navSurface = host.closest('[data-glass-nav]')
+      ? getComputedStyle(host).getPropertyValue('--nav-glass-surface').trim()
+      : ''
+    const s = engine.resolveColor(navSurface || surfaceColorOf(host.parentElement))
     surface = [s[0], s[1], s[2]]
     let light = 0.2126 * s[0] + 0.7152 * s[1] + 0.0722 * s[2] > 0.5
-    tint = light ? [1, 1, 1] : [0, 0, 0]
-    cover = TINT
-    cardCover = light ? CARD.tint : CARD.darkTint
-    cardTint = light ? [1, 1, 1] : CARD.dark
+    tint = light ? CARD.light : CARD.dark
+    cover = CARD.tint
+    cardCover = CARD.tint
+    cardTint = light ? CARD.light : CARD.dark
     if ('glassFill' in host.dataset) {
       // A control painted in its own CSS background (`data-glass-fill`, as a tinted
       // GlassButtonGroup is): the glass takes that colour whole, and the surface follows it.
@@ -1328,8 +1332,8 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         write(
           canvas,
           'clip-path',
-          s.c && panelDrawn && !s.parted
-            ? `inset(${s.seam.top - box.T - o}px ${box.L + box.W - s.seam.right - o}px ${box.T + box.H - s.seam.bottom - o}px ${s.seam.left - box.L - o}px)`
+          s.c && (panelDrawn || s.rounded) && !s.parted
+            ? `inset(${s.seam.top - box.T - o}px ${box.L + box.W - s.seam.right - o}px ${box.T + box.H - s.seam.bottom - o}px ${s.seam.left - box.L - o}px${s.rounded ? " round 999px" : ""})`
             : '',
         )
         return {
@@ -1454,7 +1458,15 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     io.observe(el)
     const ro = new ResizeObserver(dirty)
     ro.observe(el)
-    // A scroll changes what lies behind, never the glass: colours and sizes are not read again.
+    // Nav lenses share the header's geometric tone. Invalidate on the crossing only,
+    // so both tint and backdrop refresh in the same paint without resampling layout every scroll.
+    const nav = el.closest('[data-glass-nav]')
+    const navTone = nav ? new MutationObserver(() => {
+      for (const p of [...pages, panelPage]) if (p) p.stale = true
+      dirty()
+    }) : null
+    if (nav && navTone) navTone.observe(nav, { attributes: true, attributeFilter: ['data-glass-over-hero'] })
+    // Outside the header, a scroll still only changes what lies behind the glass.
     // (When it is the page that scrolls, the glass and what is behind it go by together.)
     const onScroll = (ev: Event) => {
       if (!(ev.target instanceof Element)) for (const p of [...pages, panelPage]) if (p) p.scrolled = true
@@ -1485,6 +1497,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       io.disconnect()
       ro.disconnect()
       removeEventListener('scroll', onScroll, { capture: true })
+      navTone?.disconnect()
       for (const p of pages) clearTimeout(p.timer)
       delete el.dataset.glassReady
       delete el.dataset.glassTone
@@ -1534,7 +1547,13 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         const x0 = s.seam.left - L
         const y0 = s.seam.top - T
         // (A morphing surface lies over the control and draws it too: nothing is cut out.)
-        write(canvas, 'clip-path', s.parted || s.morph ? '' : `path(evenodd,"M0 0H${box.W}V${box.H}H0Z M${x0} ${y0}H${s.seam.right - L}V${s.seam.bottom - T}H${x0}Z")`)
+        const x1 = s.seam.right - L
+        const y1 = s.seam.bottom - T
+        const r = Math.min(x1 - x0, y1 - y0) / 2
+        const cutout = s.rounded
+          ? `M${x0+r} ${y0}H${x1-r}a${r} ${r} 0 0 1 0 ${2*r}H${x0+r}a${r} ${r} 0 0 1 0 ${-2*r}Z`
+          : `M${x0} ${y0}H${x1}V${y1}H${x0}Z`
+        write(canvas, 'clip-path', s.parted || s.morph ? '' : `path(evenodd,"M0 0H${box.W}V${box.H}H0Z ${cutout}")`)
         // The surface's drop shadow is CSS, the card's own from the start: it follows the surface
         // as it swells out of the control.
         if (cardShadow && s.blob) {
@@ -1575,7 +1594,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         // (LIGHT) rather than none of its own: lit on one side of the seam only, the control's box showed as a lighter square.
         const lightOf = !s.parted && !s.morph && triggerView ? triggerView : undefined
         if (s.grow) return { ...lensFor(box, s, page, dirty, s.card), ...single(s, box), reflection: s.parted ? undefined : mirrorOf(box, a.height), lightOf, left: L - c.left - s.edge.left, top: T - c.top - s.edge.top }
-        return { ...lensFor(box, s, page, dirty, s.parted ? 1 : s.morph ? s.card : 0), ...alone, lightOf, left: L - c.left - s.edge.left, top: T - c.top - s.edge.top }
+        return { ...lensFor(box, s, page, dirty, s.parted ? 1 : s.morph ? s.card : 0), ...alone, reflection: s.parted ? mirrorOf(box, a.height) : undefined, lightOf, left: L - c.left - s.edge.left, top: T - c.top - s.edge.top }
       },
       drawn: () => {
         if (panelDrawn) return

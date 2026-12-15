@@ -1,4 +1,5 @@
 import type { EasterSong } from "@/data/easter-songs";
+import { superSceneFor } from "./song-effect-super-scenes";
 
 // Browser port of the v3.7.2 Fullscreen/*Renderer.cs formulas.
 // Catalog geometry, colors, sizes, densities and travel times are kept intact.
@@ -17,7 +18,10 @@ const range = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T,>(array: T[]) => array[Math.floor(Math.random() * array.length)];
 
 export async function createSongEffectScene(canvas: HTMLCanvasElement, song: EasterSong, signal: AbortSignal, onReady: () => void, options: { scrollWithPage?: boolean } = {}) {
-  const assets = await Promise.all(song.assets.map(async name => {
+  const superScene = superSceneFor(song.effect);
+  // Full-screen v4 effects may use no assets or native-only textures. The
+  // web preview is procedural; only particle effects fetch SVG geometry.
+  const assets = superScene ? [] : await Promise.all(song.assets.map(async name => {
     const response = await fetch(`/images/song-effects/${name}`, { signal });
     if (!response.ok) throw new Error(`Missing effect asset: ${name}`);
     const svg = new DOMParser().parseFromString(await response.text(), "image/svg+xml");
@@ -172,7 +176,12 @@ export async function createSongEffectScene(canvas: HTMLCanvasElement, song: Eas
     ctx!.fillStyle = "white"; ctx!.beginPath(); ctx!.arc(p.x, p.y, Math.max(6, p.w * .042) / 2, 0, Math.PI * 2); ctx!.fill();
   }
   const centerY = (p: Particle) => isSnake ? (p.horizontal ? p.cross : p.x - p.direction * p.length * .5) : p.y;
+  let seconds = 0;
   function render(now: number) {
+    if (superScene && !dirty && now - last < 1000 / 30 - 1) {
+      if (!signal.aborted && !document.hidden && !paused && !media.matches) raf = requestAnimationFrame(render);
+      return;
+    }
     const frozen = paused || media.matches || document.hidden;
     const dt = frozen ? 0 : Math.min(.1, (now - last) / 1000); last = now;
     if (!frozen || dirty) {
@@ -181,6 +190,25 @@ export async function createSongEffectScene(canvas: HTMLCanvasElement, song: Eas
       worldTop = options.scrollWithPage ? -origin : 0;
       worldBottom = options.scrollWithPage ? Math.max(height, document.documentElement.scrollHeight) - origin : height;
       ctx!.translate(0, -scrollOffset);
+      if (superScene) {
+        seconds += dt;
+        // Use the same document coordinates as the particle scenes. Keep
+        // the page layer faint so that its text remains legible.
+        ctx!.globalAlpha = options.scrollWithPage ? .26 : 1;
+        const top = Math.floor(scrollOffset / height) * height;
+        for (let y = top; y < scrollOffset + height; y += height) {
+          ctx!.save();
+          ctx!.translate(0, y);
+          ctx!.beginPath(); ctx!.rect(0, 0, width, height); ctx!.clip();
+          superScene(ctx!, width, height, seconds, effect.colors);
+          ctx!.restore();
+        }
+      } else drawParticles(now, dt, frozen);
+      ctx!.globalAlpha = 1;
+    }
+    if (!signal.aborted && !document.hidden && !paused && !media.matches) raf = requestAnimationFrame(render);
+  }
+  function drawParticles(now: number, dt: number, frozen: boolean) {
       if (options.scrollWithPage && !frozen && Math.abs(scrollOffset - lastFillOffset) > height * .4) {
         particles = particles.filter(p => Math.abs(centerY(p) - scrollOffset - height * .5) < height * 2).slice(-target() * 2);
         const visible = particles.filter(p => centerY(p) >= scrollOffset - p.h && centerY(p) <= scrollOffset + height + p.h).length;
@@ -216,13 +244,10 @@ export async function createSongEffectScene(canvas: HTMLCanvasElement, song: Eas
         else { const pulse = .86 + Math.sin(p.phase * .8 + p.pulse) * .14; drawAsset(p, p.x, y, pulse, pulse); }
         return (p.vx >= 0 ? p.x <= width + p.w * 2 : p.x >= -p.w * 2) && y >= worldTop - p.h * 3 && y <= worldBottom + p.h * 3;
       });
-      ctx!.globalAlpha = 1;
-
-    }
-    if (!signal.aborted && !document.hidden && !paused && !media.matches) raf = requestAnimationFrame(render);
   }
   function wake() { cancelAnimationFrame(raf); dirty = true; last = performance.now(); render(last); }
   function resetMotion() {
+    if (superScene) { seconds = 0; wake(); return; }
     scrollOffset = options.scrollWithPage ? window.scrollY - origin : 0;
     particles = Array.from({ length: Math.min(media.matches ? (isSnake || isFire ? 2 : 3) : target(), target()) }, () => spawn(true));
     if (media.matches) particles.forEach((p, index) => {

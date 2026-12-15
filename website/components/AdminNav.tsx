@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { LogoLockup } from "@/components/SitePage";
 import { ExternalArrow } from "@/components/ExternalArrow";
+import { NominationDot } from "@/components/AdminNominations";
 
 type AdminNavProps = {
   active: "feedback" | "promo-codes";
@@ -19,9 +20,10 @@ export function AdminNav({ active, activePanel = "submissions", pendingCount, un
     <aside className="adminSidebar">
       <LogoLockup />
       <p className="eyebrow"><span aria-hidden="true">•</span>维护者后台</p>
-      <h1>{active === "feedback" ? "用户反馈" : "促销代码"}</h1>
+      <h1>{activePanel === "nominations" ? "歌曲提名" : active === "feedback" ? "用户反馈" : "促销代码"}</h1>
       <nav aria-label="后台导航">
         <button className={active === "feedback" && activePanel === "submissions" ? "isActive" : ""} onClick={() => onNavigate?.("submissions")}>反馈管理 {pendingCount != null && pendingCount > 0 && <span>{pendingCount}</span>}</button>
+        <button className={activePanel === "nominations" ? "isActive" : ""} onClick={() => onNavigate?.("nominations")}>歌曲提名<NominationDot /></button>
         <button className={active === "feedback" && activePanel === "features" ? "isActive" : ""} onClick={() => onNavigate?.("features")}>新功能内容</button>
         <button className={active === "feedback" && activePanel === "app-update" ? "isActive" : ""} onClick={() => onNavigate?.("app-update")}>更新弹窗</button>
         <button className={active === "feedback" && activePanel === "previews" ? "isActive" : ""} onClick={() => onNavigate?.("previews")}>版本预告</button>

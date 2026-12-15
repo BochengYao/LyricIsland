@@ -215,7 +215,7 @@ const rawCopyByLocale: Record<"zh" | "en", SiteCopy> = {
       eyebrow: "亲手体验",
       title: "动一动鼠标，\n看这座岛如何回应。",
       body:
-        "切换不同状态与布局，体验LyricHover的浮现、收起与主动避让。所有操作均为浏览器演示，不会连接你的播放器。",
+        "切换不同状态与布局，体验LyricHover的浮现、收起与主动避让。",
       playbackLabel: "播放状态",
       layoutLabel: "布局模式",
       playing: "播放",
@@ -387,7 +387,7 @@ const rawCopyByLocale: Record<"zh" | "en", SiteCopy> = {
       eyebrow: "Try it yourself",
       title: "Move. Switch. Play.\nWatch hover sway.",
       body:
-        "Switch between states and layouts to experience how lyrics surface, retreat, and move out of your way. Everything here runs as a browser demo and never connects to your player.",
+        "Switch between states and layouts to experience how lyrics surface, retreat, and move out of your way.",
       playbackLabel: "Playback state",
       layoutLabel: "Layout mode",
       playing: "Playing",
@@ -575,7 +575,7 @@ const japaneseSiteCopy: SiteCopy = {
       { tag: "配慮", title: "近づいても、作業はクリア。", body: "ポインターが通る場所では歌詞が淡くなり、下のコンテンツを読み、操作できます。", image: "/images/experience-pointer.png", imageAlt: "ポインターに合わせて淡くなる LyricHover", imagePosition: "50% 50%" }
     ]
   },
-  demo: { eyebrow: "試してみる", title: "マウスを動かして、\n島の応答を見る。", body: "状態とレイアウトを切り替え、LyricHover の表示、収納、マウス回避を体験できます。これはブラウザー上のデモで、プレーヤーには接続しません。", playbackLabel: "再生状態", layoutLabel: "レイアウト", playing: "再生中", idle: "待機", near: "ポインターが近い", layoutA: "横並び", layoutC: "自動収納", nowPlaying: "再生中", track: "Quiet Orbit", artist: "LyricHover", lyric: "街の灯りが画面の端にとどまる", translation: "City lights rest above the screen", statusPlaying: "LyricHover を表示中", statusIdle: "LyricHover を収納しました", statusNear: "マウス回避が有効です", statusA: "A 横並びレイアウトを表示中", statusC: "C 自動収納レイアウトを表示中" },
+  demo: { eyebrow: "試してみる", title: "マウスを動かして、\n島の応答を見る。", body: "状態とレイアウトを切り替え、LyricHover の表示、収納、マウス回避を体験できます。", playbackLabel: "再生状態", layoutLabel: "レイアウト", playing: "再生中", idle: "待機", near: "ポインターが近い", layoutA: "横並び", layoutC: "自動収納", nowPlaying: "再生中", track: "Quiet Orbit", artist: "LyricHover", lyric: "街の灯りが画面の端にとどまる", translation: "City lights rest above the screen", statusPlaying: "LyricHover を表示中", statusIdle: "LyricHover を収納しました", statusNear: "マウス回避が有効です", statusA: "A 横並びレイアウトを表示中", statusC: "C 自動収納レイアウトを表示中" },
   lyricDock: {
     eyebrow: "新機能 · Lyric Dock",
     title: "少しだけ。ちょうど見える。",

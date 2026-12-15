@@ -1,5 +1,6 @@
 "use client";
 
+import { GlassButtonGroup, GlassButtonGroupItem } from "@/lib/vendor/bilal-glass/glass-button-group";
 import {
   GlassDropdownMenu, GlassDropdownMenuTrigger, GlassDropdownMenuContent, GlassDropdownMenuItem
 } from "@/lib/vendor/bilal-glass/glass-dropdown-menu";
@@ -94,11 +95,21 @@ export function LanguageSwitcher({
     return (
       <div className="languageMenu">
         <GlassDropdownMenu tempo="quick">
-          <GlassDropdownMenuTrigger className="languageMenuTrigger" aria-label={languageSwitcherLabels[locale]}>
-            <span lang={current.languageTag}>{current.label}</span>
-            <svg viewBox="0 0 12 8" aria-hidden="true"><path d="m1 1 5 5 5-5" /></svg>
-          </GlassDropdownMenuTrigger>
-          <GlassDropdownMenuContent align="end" className="glassLanguages" aria-label={languageSwitcherLabels[locale]}>
+          <GlassButtonGroup material="clear" className="languageGlassGroup" data-glass-fixed="" aria-label={languageSwitcherLabels[locale]}>
+            <GlassDropdownMenuTrigger asChild>
+              <GlassButtonGroupItem
+                className="languageReveal"
+                reveal={current.label}
+                aria-label={languageSwitcherLabels[locale]}
+                aria-description={current.label}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M2 5h12M8 2v3m4 0C11 11 7 15 3 17M5 8c1.2 3 3.2 5.2 6 7M12 22l5-13 5 13m-8.5-4h7" />
+                </svg>
+              </GlassButtonGroupItem>
+            </GlassDropdownMenuTrigger>
+          </GlassButtonGroup>
+          <GlassDropdownMenuContent align="end" className="glassMenuPanel" aria-label={languageSwitcherLabels[locale]}>
             {locales.map(option => (
               <GlassDropdownMenuItem
                 key={option}

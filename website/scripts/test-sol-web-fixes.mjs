@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readEsaSource } from "./read-esa-source.mjs";
 import { createHmac } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -47,7 +48,7 @@ function suggestion(index, { status = "accepted", isPublic = true } = {}) {
   };
 }
 
-let apiSource = await readFile(resolve(root, "esa", "api.js"), "utf8");
+let apiSource = await readEsaSource(resolve(root, "esa", "api.js"));
 for (const [key, value] of Object.entries(values)) {
   apiSource = apiSource.replaceAll(JSON.stringify(`__ESA_${key}__`), JSON.stringify(value));
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PrimaryNavigation, LogoLockup, Eyebrow } from "./SitePage";
 import { EasterSongsExplorer } from "./EasterSongsExplorer";
+import { PreviewLink } from "./PreviewGlass";
 import { ExternalArrow } from "./ExternalArrow";
 import { DecorativeStar } from "./DecorativeStar";
 import { easterCopy } from "@/data/easter-songs";
@@ -19,7 +20,7 @@ export function EasterSongsPage({ locale }: { locale: Locale }) {
       </div>
       <EasterSongsExplorer locale={locale} />
       <section className={styles.guide} aria-labelledby="how-title">
-        <div><Eyebrow>FROM PLAYLIST TO DESKTOP</Eyebrow><h2 id="how-title">{copy.how}</h2><a className="button buttonPrimary" href={microsoftStoreUrl} target="_blank" rel="noreferrer">{copy.download}<ExternalArrow /></a></div>
+        <div><Eyebrow>FROM PLAYLIST TO DESKTOP</Eyebrow><h2 id="how-title">{copy.how}</h2><PreviewLink className="button buttonPrimary" href={microsoftStoreUrl} target="_blank" rel="noreferrer">{copy.download}<ExternalArrow /></PreviewLink></div>
         <div><ol>{copy.steps.map((step, index) => <li key={step}><span>{String(index + 1).padStart(2, "0")}</span><p>{step}</p></li>)}</ol></div>
       </section>
     </main>

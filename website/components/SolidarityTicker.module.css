@@ -1,0 +1,81 @@
+.bar {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-height: 36px;
+  border-bottom: 1px solid #dfc6b3;
+  background: linear-gradient(100deg, #f4e6d8, #f5ddc9 48%, #f4e6d8);
+  color: #3b2a22;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  letter-spacing: 0.025em;
+  line-height: 1.4;
+}
+
+.viewport {
+  display: grid;
+  align-items: center;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.track {
+  display: flex;
+  width: max-content;
+  animation: solidarity-scroll 38s linear infinite;
+}
+
+.group {
+  display: flex;
+  flex: none;
+  justify-content: space-around;
+  min-width: 100cqi;
+}
+
+.copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding-inline-start: 1.25rem;
+  white-space: nowrap;
+}
+
+.dot { color: #a44d27; }
+
+.pauseArea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.pauseArea:focus-visible {
+  outline: 2px solid #63452f;
+  outline-offset: -4px;
+}
+
+.bar[data-paused="true"] .track {
+  animation-play-state: paused;
+}
+
+.still { display: none; }
+
+@keyframes solidarity-scroll {
+  to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track, .pauseArea { display: none; }
+  .still {
+    display: block;
+    padding: 6px 12px;
+    text-align: center;
+    text-wrap: balance;
+  }
+}

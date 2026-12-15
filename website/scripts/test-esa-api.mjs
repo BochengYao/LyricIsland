@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readEsaSource } from "./read-esa-source.mjs";
 import { File as NodeFile } from "node:buffer";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
@@ -28,7 +29,7 @@ const values = {
   )
 };
 
-let source = await readFile(resolve(root, "esa", "api.js"), "utf8");
+let source = await readEsaSource(resolve(root, "esa", "api.js"));
 for (const [marker, value] of Object.entries(values)) {
   source = source.replaceAll(JSON.stringify(marker), JSON.stringify(value));
 }
@@ -47,6 +48,9 @@ let hasLike = true;
 let likeCount = 1;
 let auditRows = [];
 let insertedSubmissions = [];
+const savedNominations = [];
+const nominationRows = [];
+let nominationResult = "ok";
 let featureRow = null;
 let releasePreviewRows = [];
 let promoCodeRows = [];
@@ -117,6 +121,38 @@ function response(data, status = 200) {
 globalThis.fetch = async (input, init = {}) => {
   const url = String(input);
   calls.push({ url, init });
+  if (url.startsWith("https://example.supabase.co/rest/v1/song_nominations?")) {
+    const params = new URL(url).searchParams;
+    assert.equal(init.headers.apikey, "sb_secret_test_only");
+    assert.ok(!params.get("select").includes("visitor_hash"));
+    if (init.method === "PATCH") {
+      const patch = JSON.parse(init.body);
+      assert.deepEqual(Object.keys(patch), ["read_at"]);
+      const ids = params.get("id").slice(4, -1).split(",");
+      const matches = nominationRows.filter(row => ids.includes(row.id));
+      matches.forEach(row => Object.assign(row, patch));
+      return response(matches.map(({ id }) => ({ id })));
+    }
+    const rows = nominationRows.filter(row => !params.has("read_at") || !row.read_at);
+    const offset = Number(params.get("offset"));
+    return response(rows.slice(offset, offset + Number(params.get("limit"))));
+  }
+  if (url === "https://example.supabase.co/rest/v1/rpc/submit_song_nomination") {
+    assert.equal(init.method, "POST");
+    assert.equal(init.headers.apikey, "sb_secret_test_only");
+    assert.equal(init.headers.Authorization, undefined);
+    if (nominationResult === "limited") return response(false);
+    if (nominationResult === "missing") return response({ message: "sensitive detail" }, 404);
+    if (nominationResult === "empty") return response(null);
+    if (nominationResult === "offline") throw new Error("offline");
+    savedNominations.push(JSON.parse(init.body));
+    const fields = savedNominations.at(-1);
+    nominationRows.unshift({ id: crypto.randomUUID(), title: fields.p_title, artist: fields.p_artist,
+      reason: fields.p_reason, link: fields.p_link, visitor_hash: fields.p_visitor_hash,
+      created_at: new Date().toISOString(), read_at: null });
+    return response(true);
+  }
+
   if (url === "https://api.deepseek.com/chat/completions") {
     assert.equal(init.headers.Authorization, "Bearer deepseek-test-key");
     const requestBody = JSON.parse(init.body);
@@ -430,6 +466,56 @@ try {
   const api = (await import(`${pathToFileURL(testEntry).href}?v=${Date.now()}`)).default;
 
   calls.length = 0;
+  // The test worker must actually persist through the RPC; never use live data.
+  const nomination = { title: "  Song A  ", artist: "Test Artist", link: "https://example.test/play/1", reason: "One\nTwo" };
+  const postNomination = (body, headers = {}) => api.fetch(new Request(
+    "https://lyric-island.top/api/song-nominations", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json", Origin: "https://lyric-island.top",
+        "ali-cdn-real-ip": "192.0.2.4", ...headers
+      },
+      body: typeof body === "string" ? body : JSON.stringify(body)
+    }
+  ));
+  const before = calls.length;
+  for (const bad of [null, "broken", [], {}, { ...nomination, artist: false },
+    { ...nomination, artist: "  " }, { ...nomination, title: "a".repeat(121) },
+    { ...nomination, title: "song\nother" }, { ...nomination, company: "bot" },
+    { ...nomination, reason: "x".repeat(501) }, { ...nomination, email: "not-accepted" },
+    { ...nomination, link: "https://a:secret@example.test/" },
+    { ...nomination, link: "javascript:alert(1)" }, { ...nomination, link: "https:///" }
+  ]) assert.equal((await postNomination(bad)).status, 400);
+  assert.equal((await postNomination("a".repeat(8193))).status, 413);
+  assert.equal((await postNomination(nomination, { Origin: "https://unrelated.invalid" })).status, 403);
+  assert.equal((await postNomination(nomination, { "Content-Type": "text/plain" })).status, 415);
+  assert.equal((await api.fetch(new Request("https://lyric-island.top/api/song-nominations"))).status, 405);
+  assert.equal(calls.length, before);
+  const acceptedNomination = await postNomination(nomination);
+  assert.equal(acceptedNomination.status, 201);
+  assert.deepEqual(await acceptedNomination.json(), { ok: true });
+  assert.equal(acceptedNomination.headers.get("cache-control"), "no-store");
+  assert.equal(savedNominations.length, 1);
+  const { p_visitor_hash, ...savedFields } = savedNominations[0];
+  assert.match(p_visitor_hash, /^[a-f0-9]{64}$/);
+  assert.deepEqual(savedFields, {
+    p_title: "Song A", p_artist: "Test Artist", p_link: nomination.link, p_reason: nomination.reason
+  });
+  assert.equal((await postNomination({ title: "Song B", artist: "Other", company: "" })).status, 201);
+  assert.equal(savedNominations[1].p_link, null);
+  assert.equal(savedNominations[1].p_reason, null);
+  for (const [state, status] of [["limited", 429], ["missing", 503], ["empty", 503], ["offline", 503]]) {
+    nominationResult = state;
+    const rejected = await postNomination(nomination);
+    assert.equal(rejected.status, status);
+    const result = await rejected.json();
+    assert.equal(result.ok, undefined);
+    assert.doesNotMatch(result.error, /sensitive|offline|supabase/i);
+  }
+  assert.equal(savedNominations.length, 2);
+  nominationResult = "ok";
+
+  calls.length = 0;
   const publicResponse = await api.fetch(
     new Request("https://lyric-island.top/api/incentives/public", {
       headers: { cookie: "lyric_island_voter=test-voter" }
@@ -601,6 +687,33 @@ try {
   assert.equal(loginResponse.status, 200);
   const adminCookie = loginResponse.headers.get("set-cookie");
   assert.match(adminCookie, /HttpOnly; Secure; SameSite=Strict/);
+  const nominationsUrl = "https://lyric-island.top/api/incentives/admin/song-nominations";
+  const readNominations = (query = "") => api.fetch(new Request(nominationsUrl + query,
+    { headers: { cookie: adminCookie.split(";")[0] } }));
+  const markNominations = (ids, read, origin = "https://lyric-island.top") => api.fetch(new Request(
+    nominationsUrl, { method: "PATCH", headers: { cookie: adminCookie.split(";")[0], origin,
+      "Content-Type": "application/json" }, body: JSON.stringify({ ids, read }) }));
+  const badge = async () => (await readNominations("?view=badge")).json();
+  assert.equal((await api.fetch(new Request(nominationsUrl))).status, 401);
+  assert.equal((await api.fetch(new Request(nominationsUrl, { method: "PATCH" }))).status, 401);
+  assert.equal((await markNominations(["bad"], true)).status, 400);
+  assert.equal((await readNominations("?page=-1")).status, 400);
+  const nominationsResponse = await readNominations();
+  assert.match(nominationsResponse.headers.get("cache-control"), /no-store/);
+  const nominationsData = await nominationsResponse.json();
+  assert.equal(nominationsData.items.length, 2);
+  assert.ok(!JSON.stringify(nominationsData).includes("visitor_hash"));
+  const nominationIds = nominationsData.items.map(row => row.id);
+  assert.equal((await markNominations(nominationIds, true, "https://other.test")).status, 401);
+  assert.deepEqual(await badge(), { unread: true });
+  assert.equal((await markNominations(nominationIds, true)).status, 200);
+  assert.deepEqual(await badge(), { unread: false });
+  assert.equal((await postNomination(nomination)).status, 201);
+  assert.deepEqual(await badge(), { unread: true });
+  await markNominations(nominationIds, true);
+  assert.equal((await (await readNominations("?filter=unread")).json()).items.length, 1);
+  await markNominations(nominationIds, false);
+  assert.equal((await (await readNominations("?filter=unread")).json()).items.length, 3);
 
   const unauthenticatedUpdateSaveResponse = await api.fetch(
     new Request("https://lyric-island.top/api/incentives/admin/app-update", {

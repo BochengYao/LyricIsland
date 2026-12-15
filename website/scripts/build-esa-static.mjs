@@ -1,4 +1,5 @@
 import { lstatSync } from "node:fs";
+import { readEsaSource } from "./read-esa-source.mjs";
 import { mkdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { spawn } from "node:child_process";
@@ -30,7 +31,7 @@ try {
   const exitCode = await new Promise((resolveExit, reject) => {
     const child = spawn(process.execPath, [nextCli, "build"], {
       cwd: root,
-      env: { ...process.env, ESA_STATIC_EXPORT: "1" },
+      env: { ...process.env, ESA_STATIC_EXPORT: "1", NEXT_PUBLIC_LIQUID_GLASS_PREVIEW: "1" },
       stdio: "inherit",
       shell: false
     });
@@ -54,7 +55,7 @@ try {
     "__ESA_FEATURE_CONTENT_JSON__": await readFile(featureContentDefaultPath, "utf8"),
     "__ESA_RELEASE_PREVIEW_JSON__": await readFile(releasePreviewDefaultPath, "utf8")
   };
-  let functionSource = await readFile(functionTemplate, "utf8");
+  let functionSource = await readEsaSource(functionTemplate);
   for (const [marker, value] of Object.entries(replacements)) {
     functionSource = functionSource.replaceAll(JSON.stringify(marker), JSON.stringify(value));
   }

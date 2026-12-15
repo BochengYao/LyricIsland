@@ -12,6 +12,9 @@ async function fixture(t) {
   for (const dir of ["scripts", "app/api", "out", "node_modules/next/dist/bin"]) {
     await mkdir(path(dir), { recursive: true });
   }
+  await mkdir(path("lib"));
+  await copyFile(new URL("./read-esa-source.mjs", import.meta.url), path("scripts/read-esa-source.mjs"));
+  await copyFile(new URL("../lib/song-nominations.mjs", import.meta.url), path("lib/song-nominations.mjs"));
   await copyFile(new URL("./build-esa-static.mjs", import.meta.url), path("scripts/build.mjs"));
   await writeFile(path("node_modules/next/dist/bin/next"), "process.exit(17)");
   await writeFile(path("app/api/source"), "current");

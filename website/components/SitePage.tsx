@@ -1,7 +1,8 @@
-import { PreviewLink, PreviewPanel } from "@/components/PreviewGlass";
+import { MobileNavigation } from "@/components/MobileNavigation";
+import { PreviewLink } from "@/components/PreviewGlass";
 import Link from "next/link";
 import { preload } from "react-dom";
-import { AnimatedFaqItem } from "@/components/AnimatedFaqItem";
+import { FaqList } from "@/components/AnimatedFaqItem";
 import { ExternalArrow } from "@/components/ExternalArrow";
 import { IslandDemo } from "@/components/IslandDemo";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
@@ -13,6 +14,7 @@ import { RecognitionBubble } from "@/components/RecognitionBubble";
 import { ResponsiveImage } from "@/components/ResponsiveImage";
 import { SelectiveTextReveal } from "@/components/SelectiveTextReveal";
 import { SmoothSectionScroll } from "@/components/SmoothSectionScroll";
+import { SolidarityTicker } from "@/components/SolidarityTicker";
 import {
   copyByLocale,
   displayBrand,
@@ -128,67 +130,52 @@ export function PrimaryNavigation({
   );
 
   return (
-    <header className={liquidGlass ? "siteHeader siteHeader--liquidGlass" : "siteHeader"}>
-      <nav className="floatingNav" aria-label={copy.navLabel}>
-        {liquidGlass && <LiquidGlassNavSurface />}
-        <Link href={localePath(locale, "home")} className="brandLink">
-          <LogoLockup locale={locale} />
-        </Link>
+    <>
+      <header className={liquidGlass ? "siteHeader siteHeader--liquidGlass" : "siteHeader"}>
+        <nav className="floatingNav" aria-label={copy.navLabel} data-glass-nav={liquidGlass || undefined}>
+          {liquidGlass && <LiquidGlassNavSurface />}
+          <Link href={localePath(locale, "home")} className="brandLink">
+            <LogoLockup locale={locale} />
+          </Link>
 
-        <div className="desktopNavLinks">
-          {navigation.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              aria-current={page !== "home" && item.href === localePath(locale, page) ? "page" : undefined}
-              className={
-                item.kind === "feature"
-                  ? "navFeatureLink"
-                  : item.kind === "store"
-                    ? "navStoreLink"
-                    : undefined
-              }
-              target={item.external ? "_blank" : undefined}
-              rel={item.external ? "noreferrer" : undefined}
-            >
-              {renderLabel(item)}
-            </a>
-          ))}
-        </div>
+          <div className="desktopNavLinks">
+            {navigation.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                aria-current={page !== "home" && item.href === localePath(locale, page) ? "page" : undefined}
+                className={
+                  item.kind === "feature"
+                    ? "navFeatureLink"
+                    : item.kind === "store"
+                      ? "navStoreLink"
+                      : undefined
+                }
+                target={item.external ? "_blank" : undefined}
+                rel={item.external ? "noreferrer" : undefined}
+              >
+                {renderLabel(item)}
+              </a>
+            ))}
+          </div>
 
-        <div className="navActions">
-          <LanguageSwitcher locale={locale} page={page} />
-          <details className="mobileMenu">
-            <summary aria-label={copy.menuLabel}>
-              <span />
-              <span />
-            </summary>
-            <div className="mobileMenuPanel">
-              <PreviewPanel />
-              {navigation.map((item) => (
-                <a
-                  key={item.href}
-                  href={item.href}
-                  aria-current={page !== "home" && item.href === localePath(locale, page) ? "page" : undefined}
-                  className={
-                    item.kind === "feature"
-                      ? "navFeatureLink"
-                      : item.kind === "store"
-                        ? "navStoreLink"
-                        : undefined
-                  }
-                  target={item.external ? "_blank" : undefined}
-                  rel={item.external ? "noreferrer" : undefined}
-                >
-                  {renderLabel(item)}
-                </a>
-              ))}
-              <LanguageSwitcher locale={locale} page={page} />
-            </div>
-          </details>
-        </div>
-      </nav>
-    </header>
+          <div className="navActions">
+            <LanguageSwitcher locale={locale} page={page} />
+            <MobileNavigation
+              label={copy.menuLabel}
+              glass={liquidGlass}
+              items={navigation.map(item => ({
+                href: item.href,
+                external: item.external,
+                current: page !== "home" && item.href === localePath(locale, page),
+                className: item.kind === "feature" ? "navFeatureLink" : item.kind === "store" ? "navStoreLink" : undefined,
+                label: renderLabel(item),
+              }))}
+            />
+          </div>
+        </nav>
+      </header>
+    </>
   );
 }
 
@@ -205,21 +192,25 @@ export function SitePage({ locale }: Props) {
 
   return (
     <>
-      <a className="skipLink" href="#main">
+      <a className="skipLink" href="#main-content">
         {locale === "zh" ? "跳到主要内容" : locale === "zhHant" ? "跳至主要內容" : locale === "ja" ? "メインコンテンツへ移動" : "Skip to main content"}
       </a>
 
-      <SmoothSectionScroll liquidGlassPreview={liquidGlassPreview} />
+      <SmoothSectionScroll />
       <SelectiveTextReveal />
 
+      {/* Old first-screen links remain valid and land above the banner. */}
+      <div id="main" aria-hidden="true" />
+      <div id="glass-over-hero" aria-hidden="true" />
+      <SolidarityTicker locale={locale} />
       <PrimaryNavigation
         locale={locale}
-        homeHref="#main"
+        homeHref="#page-top"
         liquidGlass={liquidGlassPreview}
       />
 
-      <main id="main">
-        <section className="hero sectionContainer" data-snap-section>
+      <main id="main-content" tabIndex={-1}>
+        <section className="hero sectionContainer" data-snap-section data-snap-page-start data-wheel-snap="direct">
           <div className="heroGrid">
             <div>
               <h1 data-text-reveal="title">{copy.heroTitle}</h1>
@@ -240,7 +231,7 @@ export function SitePage({ locale }: Props) {
             </div>
           </div>
 
-          <div className="heroMedia" id={liquidGlassPreview ? "glass-over-hero" : undefined}>
+          <div className="heroMedia" data-glass-hero={liquidGlassPreview || undefined}>
             <ResponsiveImage
               fallbackSrc="/images/product-hero-v2-2x.png"
               srcSet={heroSrcSet}
@@ -418,15 +409,7 @@ export function SitePage({ locale }: Props) {
               <Eyebrow reveal>{copy.faq.eyebrow}</Eyebrow>
               <h2 data-text-reveal="title">{copy.faq.title}</h2>
             </div>
-            <div className="faqList">
-              {copy.faq.items.map((item) => (
-                <AnimatedFaqItem
-                  key={item.question}
-                  question={item.question}
-                  answer={item.answer}
-                />
-              ))}
-            </div>
+            <FaqList items={copy.faq.items} />
           </div>
         </section>
 
