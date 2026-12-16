@@ -685,6 +685,15 @@ export async function saveFeatureContent(value: unknown, preserveStoredUpdatePro
     throw new Error("Every feature section must belong to a managed feature version");
   }
   const existing = await getFeatureContentRow();
+  if (preserveStoredUpdatePrompt) {
+    const previous = existing ? sanitizeFeatureContent(existing.highlights_zh).sections : [];
+    for (const section of content.sections) {
+      if (!section.visible || previous.some(row => row.id === section.id && JSON.stringify(row) === JSON.stringify(section))) continue;
+      if ([section.items_zh, section.items_en, section.items_zh_tw, section.items_ja].some(lines => new Set(lines).size < 3)) {
+        throw new Error("Visible feature sections require three distinct items");
+      }
+    }
+  }
   const contentToPersist = existing && preserveStoredUpdatePrompt
     ? { ...content, update_prompt: sanitizeFeatureContent(existing.highlights_zh).update_prompt }
     : content;

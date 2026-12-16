@@ -26,7 +26,7 @@
 | `/api/incentives/admin/app-update` | `GET`、`PUT` | 管理桌面端更新弹窗 | 管理员 |
 | `/api/incentives/admin/previews` | `GET`、`POST`、`PATCH` | 管理预览内容 | 管理员 |
 | `/api/incentives/admin/submissions` | `GET`、`PATCH`、`DELETE` | 审核提交 | 管理员 |
-| `/api/incentives/admin/song-nominations` | `GET`、`PATCH` | [歌曲提名列表、未读提醒及已读状态](../../website/docs/song-nominations.md) | 管理员，同源，不缓存 |
+| `/api/incentives/admin/song-nominations` | `GET`、`PATCH` | [歌曲提名搜索、未读提醒及批量审核](../../website/docs/song-nominations.md) | 管理员，同源，不缓存 |
 | `/api/incentives/admin/translate` | `POST` | 管理端翻译辅助 | 管理员，依赖服务端配置 |
 
 ## 本地化内容字段
@@ -94,3 +94,4 @@ npm run test:esa-api
 这三个资源的 GET 和表中写入方法支持 Authorization Bearer 令牌，调用时不带 Cookie 或 Origin。令牌不授予预告 DELETE 或其他后台接口权限。更新日志整页替换和版本操作可能移除条目。
 
 ESA 支持用 Bearer 请求 POST previews 并带 X-Content-Probe: draft 测试存储。服务端仅操作本次随机生成的临时草稿，执行修改、回读、清理和复查。
+新功能页新增或修改的公开大点，每种显示语言至少要有 3 条不同的非空分条。空行和重复项不计数。未改动的历史内容、隐藏草稿、摘要及独立更新弹窗不受此限制。

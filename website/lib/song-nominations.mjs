@@ -115,6 +115,7 @@ export async function handleAdminNominations(request, config, isAdmin, sameOrigi
   const unavailable = () => reply({ error: "提名服务不可用，请检查数据库配置或稍后重试" }, 503);
   const { supabaseUrl, supabaseKey } = config;
   const pageSize = 25;
+  const statuses = ["pending", "accepted", "declined", "archived"];
   try {
     if (!sameOrigin(request) || !(await isAdmin(request))) return reply({ error: "Unauthorized" }, 401);
     if (!supabaseUrl || !supabaseKey) return unavailable();
@@ -128,7 +129,16 @@ export async function handleAdminNominations(request, config, isAdmin, sameOrigi
       const page = Number(query.get("page") || 1);
       if (!Number.isSafeInteger(page) || page < 1 || page > 1000000) return reply({ error: "页码无效" }, 400);
       if (badge || query.get("filter") === "unread") params.set("read_at", "is.null");
-      params.set("select", badge ? "id" : "id,title,artist,reason,link,created_at,read_at");
+      const status = query.get("status");
+      if (status && !statuses.includes(status)) return reply({ error: "无效状态" }, 400);
+      if (status) params.set("status", "eq." + status);
+      const term = query.get("q")?.trim();
+      if (term) {
+        if (term.length > 120 || /[\u0000-\u001f]/.test(term)) return reply({ error: "无效关键词" }, 400);
+        const pattern = '"*' + term.replace(/[\\%_"]/g, c => '\\' + c) + '*"';
+        params.set("or", ["title", "artist", "reason"].map(key => key + ".ilike." + pattern).join(",").replace(/^(.+)$/, "($1)"));
+      }
+      params.set("select", badge ? "id" : "id,title,artist,reason,link,created_at,read_at,status");
       params.set("order", "created_at.desc,id.desc");
       params.set("limit", badge ? "1" : String(pageSize + 1));
       if (!badge) params.set("offset", String((page - 1) * pageSize));
@@ -137,22 +147,23 @@ export async function handleAdminNominations(request, config, isAdmin, sameOrigi
       const rows = await response.json();
       if (!Array.isArray(rows)) return unavailable();
       if (badge) return reply({ unread: rows.length > 0 });
-      const items = rows.slice(0, pageSize).map(({ id, title, artist, reason, link, created_at, read_at }) =>
-        ({ id, title, artist, reason, link, created_at, read_at }));
+      const items = rows.slice(0, pageSize).map(({ id, title, artist, reason, link, created_at, read_at, status }) =>
+        ({ id, title, artist, reason, link, created_at, read_at, status }));
       return reply({ items, more: rows.length > pageSize });
     }
     if (request.method !== "PATCH") return reply({ error: "Method not allowed" }, 405);
     const body = await request.json().catch(() => null);
     const ids = body?.ids;
     const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
-    if (typeof body?.read !== "boolean" || !Array.isArray(ids) || !ids.length || ids.length > pageSize ||
+    const review = statuses.includes(body?.status);
+    if ((body?.status !== undefined ? !review || body.read !== undefined : typeof body?.read !== "boolean") || !Array.isArray(ids) || !ids.length || ids.length > pageSize ||
         !ids.every(id => typeof id === "string" && uuid.test(id))) return reply({ error: "无效的提名" }, 400);
     params.set("id", "in.(" + ids.join(",") + ")");
     params.set("select", "id");
     const response = await fetch(url.href, {
       ...options, method: "PATCH",
       headers: { ...headers, "Content-Type": "application/json", Prefer: "return=representation" },
-      body: JSON.stringify({ read_at: body.read ? new Date().toISOString() : null })
+      body: JSON.stringify(review ? { status: body.status, read_at: new Date().toISOString() } : { read_at: body.read ? new Date().toISOString() : null })
     });
     if (!response.ok) return unavailable();
     const updated = await response.json();

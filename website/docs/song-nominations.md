@@ -40,3 +40,7 @@ limit 100;
 ## 本地验证
 
 在 `website` 运行 `node scripts/test-esa-api.mjs`，使用合成的 Supabase 响应验证写入参数、错误分支和私有性；不接触真实数据库。本地未设置服务端变量时有效 POST 应返回 503。模拟测试不能替代真实项目上的数据库验收。
+
+## 提名审核
+
+发布新版前在激励计划库执行 [审核状态迁移](../supabase/2026-12-16-nomination-review.sql)。GET 支持 q（歌名、歌手、理由，最多 120 字符）和 status。PATCH 可传 {ids,status}，与 read 互斥，状态为 pending、accepted、declined 或 archived，处理同时标记已读。归档可恢复，采纳不会自动改变公开歌单。

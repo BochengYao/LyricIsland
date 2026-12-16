@@ -129,13 +129,13 @@ globalThis.fetch = async (input, init = {}) => {
     assert.ok(!params.get("select").includes("visitor_hash"));
     if (init.method === "PATCH") {
       const patch = JSON.parse(init.body);
-      assert.deepEqual(Object.keys(patch), ["read_at"]);
+      assert.deepEqual(Object.keys(patch), patch.status ? ["status","read_at"] : ["read_at"]);
       const ids = params.get("id").slice(4, -1).split(",");
       const matches = nominationRows.filter(row => ids.includes(row.id));
       matches.forEach(row => Object.assign(row, patch));
       return response(matches.map(({ id }) => ({ id })));
     }
-    const rows = nominationRows.filter(row => !params.has("read_at") || !row.read_at);
+    const rows = nominationRows.filter(row => (!params.has("read_at") || !row.read_at) && (!params.has("status") || params.get("status") === "eq." + row.status));
     const offset = Number(params.get("offset"));
     return response(rows.slice(offset, offset + Number(params.get("limit"))));
   }
@@ -723,6 +723,17 @@ try {
   await markNominations(nominationIds, false);
   assert.equal((await (await readNominations("?filter=unread")).json()).items.length, 3);
 
+  const review = status => api.fetch(new Request(nominationsUrl, {
+    method: "PATCH", headers: { cookie: adminCookie.split(";")[0], origin: "https://lyric-island.top", "Content-Type":"application/json" },
+    body: JSON.stringify({ids: nominationIds, status})
+  }));
+  assert.equal((await review("invalid")).status, 400);
+  assert.equal((await review("archived")).status, 200);
+  const archived = await (await readNominations("?status=archived")).json();
+  assert.equal(archived.items.length, 2);
+  assert.ok(archived.items.every(row => row.status === "archived" && row.read_at));
+  assert.equal((await review("pending")).status, 200);
+  assert.equal((await (await readNominations("?status=archived")).json()).items.length, 0);
   const unauthenticatedUpdateSaveResponse = await api.fetch(
     new Request("https://lyric-island.top/api/incentives/admin/app-update", {
       method: "PUT",
@@ -906,6 +917,14 @@ try {
     "LRCLIB のアルバム検索からフォールバックします。",
     "曲ごとのキャッシュを保持します。"
   ];
+  const tooShort = structuredClone(managedFeatures);
+  tooShort.sections[0].visible = true;
+  tooShort.sections[0].items_zh = ["one", "two", " two ", " "];
+  const rejected = await api.fetch(new Request("https://lyric-island.top/api/incentives/admin/features", {
+    method: "PUT", headers: { Authorization: "Bearer " + token }, body: JSON.stringify({ content: tooShort })
+  }));
+  assert.equal(rejected.status, 400);
+  assert.match((await rejected.json()).error, /至少需要 3 条/);
   const featureSaveResponse = await api.fetch(
     new Request("https://lyric-island.top/api/incentives/admin/features", {
       method: "PUT",

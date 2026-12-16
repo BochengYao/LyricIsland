@@ -79,7 +79,30 @@
 .dialog input:focus, .dialog textarea:focus { outline: 2px solid var(--ink); outline-offset: 2px; }
 .note, .error { font-size: 13px; line-height: 1.55; margin: 16px 0; color: var(--muted); }
 .error { color: #982f19; }
-.receipt { line-height: 1.6; overflow-wrap: anywhere; margin-bottom: 30px; }
+.dialog[data-success] {
+  width: min(360px, calc(100% - 32px));
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+.dialog[data-success]::backdrop { background: rgb(20 20 19 / 24%); backdrop-filter: blur(3px); }
+.dialog[data-success] .sheet {
+  padding: 26px 28px;
+  position: relative;
+  isolation: isolate;
+  border-radius: inherit;
+  background: rgb(250 248 246 / 84%);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 42px rgb(20 20 19 / 14%);
+}
+.dialog[data-success] .sheet[data-glass-tone="dark"] { color: white; }
+.dialog[data-success] .sheet[data-glass-tone="dark"] .receipt { color: #eee; }
+
+.dialog[data-success] .kicker { padding-right: 0; }
+.track { max-height: max(64px, 100dvh - 216px); overflow: auto; margin: 20px 0 22px; }
+.dialog[data-success] h2 { margin: 0 0 2px; overflow-wrap: anywhere; font-size: 28px; }
+.receipt { color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; margin: 0; font-size: 15px; }
+.dialog[data-success] .primary { width: auto; min-height: 44px; font-size: 14px; }
 @media (max-width: 500px) {
   .trigger { padding-inline: 12px; gap: 4px; font-size: 13px; }
   .pair { grid-template-columns: 1fr; }
@@ -89,5 +112,14 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .dialog[open] { animation: appear 180ms ease-out; }
+  .dialog[data-success] { animation: receiptIn 520ms cubic-bezier(.2,.75,.25,1); }
+  .dialog[data-success] .kicker svg { animation: starIn 600ms ease-out; }
+  @keyframes receiptIn {
+    0% { opacity: 0; transform: translateY(14px) scale(.9,.86); }
+    55% { opacity: 1; transform: translateY(-2px) scale(1.022,1.034); }
+    80% { transform: scale(.995); }
+    100% { transform: none; }
+  }
+  @keyframes starIn { from { transform: rotate(-75deg) scale(.6); } }
   @keyframes appear { from { opacity: 0; transform: translateY(5px) scale(.99); } }
 }

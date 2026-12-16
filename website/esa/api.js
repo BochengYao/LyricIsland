@@ -1358,6 +1358,15 @@ async function saveFeatureContent(value, preserveStoredUpdatePrompt = true) {
     throw new Error("Every feature section must belong to a managed feature version");
   }
   const existing = await getFeatureContentRow();
+  if (preserveStoredUpdatePrompt) {
+    const previous = existing ? sanitizeFeatureContent(existing.highlights_zh).sections : [];
+    for (const section of content.sections) {
+      if (!section.visible || previous.some(row => row.id === section.id && JSON.stringify(row) === JSON.stringify(section))) continue;
+      if ([section.items_zh, section.items_en, section.items_zh_tw, section.items_ja].some(lines => new Set(lines).size < 3)) {
+        throw new Error("Visible feature sections require three distinct items");
+      }
+    }
+  }
   const contentToPersist = existing && preserveStoredUpdatePrompt
     ? { ...content, update_prompt: sanitizeFeatureContent(existing.highlights_zh).update_prompt }
     : content;
@@ -2189,6 +2198,9 @@ async function handleAdminFeatures(request) {
         ? await applyFeatureContentVersionOperation(body.operation)
         : await saveFeatureContent(body.content) });
     } catch (error) {
+      if (error instanceof Error && error.message.includes("three distinct items")) {
+        return jsonError("每个公开功能大点在各语言下至少需要 3 条不同的非空分条", 400);
+      }
       const message = error instanceof Error && error.message.includes("At least one")
         ? "至少保留一条新功能内容"
         : error instanceof Error && error.message.includes("bilingual")

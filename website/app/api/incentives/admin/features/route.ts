@@ -28,6 +28,9 @@ export async function PUT(request: Request) {
     }
     return Response.json({ content: await saveFeatureContent(body.content) });
   } catch (error) {
+    if (error instanceof Error && error.message.includes("three distinct items")) {
+      return Response.json({ error: "每个公开功能大点在各语言下至少需要 3 条不同的非空分条" }, { status: 400 });
+    }
     const message = error instanceof Error && error.message.includes("At least one")
       ? "至少保留一条新功能内容"
       : error instanceof Error && error.message.includes("bilingual")

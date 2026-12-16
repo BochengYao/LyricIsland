@@ -1892,6 +1892,7 @@ export function AdminIncentives() {
                       <button className="danger" type="button" onClick={() => deleteFeatureSection(section)}>删除</button>
                     </div>
                   </header>
+                  <p>每个公开功能大点在各语言下至少需要 3 条不同的非空分条，每行一条。</p>
                   <div className="featureLanguageGrid">
                     <div>
                       <label><span>中文标题</span><input value={section.title_zh} onChange={(event) => updateFeatureSection(section.id, { title_zh: event.target.value })} /></label>
