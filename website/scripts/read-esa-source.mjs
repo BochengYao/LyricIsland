@@ -1,3 +1,4 @@
+import { authorizeContent } from "../lib/content-auth.mjs";
 import { readFile } from "node:fs/promises";
 import { handleSongNomination, handleAdminNominations } from "../lib/song-nominations.mjs";
 
@@ -9,5 +10,5 @@ export async function readEsaSource(template) {
   if (source.includes("handleSongNomination(") && !source.includes(nominationImport)) {
     throw new Error("Missing ESA song nominations handler import");
   }
-  return source.replace(nominationImport, () => [handleSongNomination, handleAdminNominations].join("\n"));
+  return source.replace('import { authorizeContent } from "../lib/content-auth.mjs";', () => authorizeContent.toString()).replace(nominationImport, () => [handleSongNomination, handleAdminNominations].join("\n"));
 }

@@ -47,6 +47,7 @@ try {
     "__ESA_SUPABASE_URL__": process.env.SUPABASE_URL ?? "",
     "__ESA_SUPABASE_SERVICE_ROLE_KEY__": process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
     "__ESA_SUPABASE_STORAGE_BUCKET__": process.env.SUPABASE_STORAGE_BUCKET ?? "lyric-island-submissions",
+    "__ESA_CONTENT_TOKEN_SHA256__": process.env.CONTENT_TOKEN_SHA256 ?? "1396d650c0cefa380d4e124f9ee5c31c083281edab256300dec5a6ea2047c698",
     "__ESA_ADMIN_PASSWORD__": process.env.ADMIN_PASSWORD ?? "",
     "__ESA_ADMIN_SESSION_SECRET__": process.env.ADMIN_SESSION_SECRET ?? "",
     "__ESA_DEEPSEEK_API_KEY__": process.env.DEEPSEEK_API_KEY ?? "",

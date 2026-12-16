@@ -10,7 +10,9 @@ import { tmpdir } from "node:os";
 const root = resolve(import.meta.dirname, "..");
 const buildDirectory = await mkdtemp(join(tmpdir(), "lyric-island-esa-"));
 const testEntry = resolve(buildDirectory, "entry.mjs");
+const token = "a".repeat(64);
 const values = {
+  "__ESA_CONTENT_TOKEN_SHA256__": "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb",
   "__ESA_SUPABASE_URL__": "https://example.supabase.co",
   "__ESA_SUPABASE_SERVICE_ROLE_KEY__": "sb_secret_test_only",
   "__ESA_SUPABASE_STORAGE_BUCKET__": "lyric-island-submissions",
@@ -309,12 +311,18 @@ globalThis.fetch = async (input, init = {}) => {
       : item);
     return response([]);
   }
+  if (url.includes("/rest/v1/release_previews?id=eq.") && init.method === "DELETE") {
+    const params = new URL(url).searchParams;
+    const index = releasePreviewRows.findIndex(row => ["id", "version", "status"].every(
+      key => params.get(key) === "eq." + row[key]));
+    return response(index < 0 ? [] : releasePreviewRows.splice(index, 1));
+  }
   if (url.includes("/rest/v1/release_previews?id=eq.") && init.method === "PATCH") {
     const body = JSON.parse(init.body);
     if (Object.hasOwn(body, "body_zh") && (typeof body.body_zh !== "string" || body.body_zh.length < 1)) {
       return response({ code: "23514", message: "release_previews_body_zh_check" }, 400);
     }
-    const id = decodeURIComponent(url.split("id=eq.")[1]);
+    const id = new URL(url).searchParams.get("id").slice(3);
     const previewIndex = releasePreviewRows.findIndex((row) => row.id === id);
     if (previewIndex >= 0) {
       releasePreviewRows[previewIndex] = { ...releasePreviewRows[previewIndex], ...body };
@@ -2384,6 +2392,30 @@ try {
     })
   );
   assert.equal(promoDeleteCrossOriginResponse.status, 403, "delete from wrong origin must return 403");
+
+  const contentCall = (path, headers, method = "GET", body) => api.fetch(
+    new Request("https://lyric-island.top/api/incentives/admin/" + path, {
+      method, headers, body: JSON.stringify(body)
+    })
+  );
+  const bearer = { Authorization: "Bearer " + token };
+  for (const path of ["features", "previews", "app-update"]) {
+    assert.equal((await contentCall(path, bearer)).status, 200);
+    assert.equal((await contentCall(path, { Authorization: "Bearer " + "b".repeat(64) })).status, 401);
+    assert.equal((await contentCall(path, { ...bearer, Origin: "https://example.com" })).status, 401);
+  }
+  assert.equal((await contentCall("submissions", bearer)).status, 401);
+  const beforeProbe = structuredClone(releasePreviewRows);
+  const probe = await contentCall("previews", { ...bearer, "x-content-probe": "draft" }, "POST", {});
+  assert.equal(probe.status, 200);
+  assert.deepEqual(releasePreviewRows, beforeProbe);
+  const saved = await contentCall("previews", bearer, "POST", {
+    version: "v9.8.7", status: "draft", body_zh: "draft", body_en: "draft"
+  });
+  assert.equal(saved.status, 201);
+  const draft = (await saved.json()).preview;
+  assert.ok((await (await contentCall("previews", bearer)).json()).drafts.some(row => row.id === draft.id));
+  assert.equal((await contentCall("previews", bearer, "PATCH", { id: draft.id, status: "draft" })).status, 200);
 
   // Reset promo code state
   promoCodeRows = [];

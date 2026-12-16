@@ -1,3 +1,4 @@
+import { authorizeContent } from "./content-auth.mjs";
 const COOKIE_NAME = "lyric_island_admin";
 const SESSION_SECONDS = 60 * 60 * 24 * 7;
 
@@ -105,4 +106,8 @@ export function isSameOrigin(request: Request) {
   } catch {
     return false;
   }
+}
+
+export function isContentRequest(request: Request) {
+  return authorizeContent(request, process.env.CONTENT_TOKEN_SHA256 ?? "", isAdminRequest, isSameOrigin);
 }

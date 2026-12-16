@@ -586,7 +586,7 @@ export async function updateReleasePreview(
   >
 ) {
   const rows = await supabase<StoredReleasePreview[]>(
-    `/rest/v1/release_previews?id=eq.${encodeURIComponent(id)}`,
+    `/rest/v1/release_previews?id=eq.${encodeURIComponent(id)}&version=not.in.(__FEATURE_CONTENT_V1__,__AUDIT_LOG_V1__)`,
     {
       method: "PATCH",
       headers: headers("return=representation"),

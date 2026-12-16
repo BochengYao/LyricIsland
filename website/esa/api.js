@@ -1,3 +1,4 @@
+import { authorizeContent } from "../lib/content-auth.mjs";
 import { handleSongNomination, handleAdminNominations } from "../lib/song-nominations.mjs";
 
 // This source is converted into esa-dist/entry.js during deployment.
@@ -6,6 +7,7 @@ const CONFIG = Object.freeze({
   supabaseUrl: "__ESA_SUPABASE_URL__",
   supabaseKey: "__ESA_SUPABASE_SERVICE_ROLE_KEY__",
   storageBucket: "__ESA_SUPABASE_STORAGE_BUCKET__",
+  contentDigest: "__ESA_CONTENT_TOKEN_SHA256__",
   adminPassword: "__ESA_ADMIN_PASSWORD__",
   adminSessionSecret: "__ESA_ADMIN_SESSION_SECRET__",
   deepseekApiKey: "__ESA_DEEPSEEK_API_KEY__",
@@ -1277,7 +1279,7 @@ async function createReleasePreview(input) {
 
 async function updateReleasePreview(id, input) {
   const rows = await supabase(
-    `/rest/v1/release_previews?id=eq.${encodeURIComponent(id)}`,
+    `/rest/v1/release_previews?id=eq.${encodeURIComponent(id)}&version=not.in.(__FEATURE_CONTENT_V1__,__AUDIT_LOG_V1__)`,
     {
       method: "PATCH",
       headers: supabaseHeaders("return=representation"),
@@ -1551,6 +1553,7 @@ function previewPayload(body) {
   const hasOwn = (field) => Object.prototype.hasOwnProperty.call(body, field);
   const status = body.status === "published" ? "published" : "draft";
   const version = typeof body.version === "string" ? body.version.trim().slice(0, 40) : "";
+  if (version.startsWith("__")) throw new PreviewValidationError("Invalid version");
   const structured = Array.isArray(body.features) || ["note_zh", "note_en", "note_zh_tw", "note_ja"].some(hasOwn);
   const sourceField = (noteField, legacyField) => structured && hasOwn(noteField) ? noteField : legacyField;
   const bodyZhField = sourceField("note_zh", "body_zh");
@@ -2087,8 +2090,30 @@ async function handleAdminTranslation(request) {
   }
 }
 
+// A probe never accepts a target ID or content from the caller.
+async function probeDraftStorage() {
+  const version = "probe-" + crypto.randomUUID().replaceAll("-", "");
+  const payload = previewPayload({ version, status: "draft", body_zh: "probe", body_en: "probe" });
+  const draft = await createReleasePreview(payload);
+  const path = "/rest/v1/release_previews?id=eq." + encodeURIComponent(draft.id)
+    + "&version=eq." + version + "&status=eq.draft";
+  try {
+    await updateReleasePreview(draft.id, { body_zh: "verified", status: "draft" });
+    const row = (await listReleasePreviews()).find(item => item.id === draft.id);
+    if (row?.status !== "draft" || row.version !== version || row.body_zh !== "verified") {
+      throw new Error("Draft readback failed");
+    }
+  } finally {
+    const removed = await supabase(path, { method: "DELETE", headers: supabaseHeaders("return=representation") });
+    if (removed?.length !== 1 || removed[0].id !== draft.id) throw new Error("Probe cleanup failed");
+  }
+  const rows = await listReleasePreviews();
+  if (rows.some(item => item.id === draft.id)) throw new Error("Probe still present");
+  return json({ created: true, updated: true, readBack: true, cleaned: true });
+}
+
 async function handleAdminPreviews(request) {
-  if (!(await isAdminRequest(request))) return jsonError("Unauthorized", 401);
+  if (!(await authorizeContent(request, CONFIG.contentDigest, isAdminRequest, isSameOrigin))) return jsonError("Unauthorized", 401);
   if (request.method === "GET") {
     try {
       const records = await listReleasePreviews();
@@ -2100,9 +2125,11 @@ async function handleAdminPreviews(request) {
       return jsonError("无法读取版本预告", 500);
     }
   }
-  if (!isSameOrigin(request)) return jsonError("Unauthorized", 401);
   if (request.method === "POST") {
     try {
+      if (request.headers.has("authorization") && request.headers.get("x-content-probe") === "draft") {
+        return await probeDraftStorage();
+      }
       const payload = previewPayload(await request.json());
       if (!payload.version) {
         return jsonError("版本号为必填项");
@@ -2147,7 +2174,7 @@ async function handleAdminPreviews(request) {
 }
 
 async function handleAdminFeatures(request) {
-  if (!(await isAdminRequest(request))) return jsonError("Unauthorized", 401);
+  if (!(await authorizeContent(request, CONFIG.contentDigest, isAdminRequest, isSameOrigin))) return jsonError("Unauthorized", 401);
   if (request.method === "GET") {
     try {
       return json({ content: await getFeatureContent() });
@@ -2155,7 +2182,7 @@ async function handleAdminFeatures(request) {
       return jsonError("无法读取新功能页内容", 500);
     }
   }
-  if (request.method === "PUT" && isSameOrigin(request)) {
+  if (request.method === "PUT") {
     try {
       const body = await request.json();
       return json({ content: body.operation
@@ -2184,7 +2211,7 @@ async function handleAdminFeatures(request) {
 }
 
 async function handleAdminAppUpdate(request) {
-  if (!(await isAdminRequest(request))) return jsonError("Unauthorized", 401);
+  if (!(await authorizeContent(request, CONFIG.contentDigest, isAdminRequest, isSameOrigin))) return jsonError("Unauthorized", 401);
   if (request.method === "GET") {
     try {
       return json({ update: (await getFeatureContent()).update_prompt });
@@ -2192,7 +2219,7 @@ async function handleAdminAppUpdate(request) {
       return jsonError("无法读取更新弹窗设置", 500);
     }
   }
-  if (request.method === "PUT" && isSameOrigin(request)) {
+  if (request.method === "PUT") {
     try {
       const body = await request.json();
       return json({ update: await saveAppUpdatePrompt(body.update) });

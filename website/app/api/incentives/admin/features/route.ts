@@ -1,4 +1,4 @@
-import { isAdminRequest, isSameOrigin } from "@/lib/admin-auth";
+import { isContentRequest } from "@/lib/admin-auth";
 import type { FeatureContentVersionOperation } from "@/data/incentives-types";
 import {
   applyFeatureContentVersionOperation,
@@ -7,7 +7,7 @@ import {
 } from "@/lib/incentive-store";
 
 export async function GET(request: Request) {
-  if (!(await isAdminRequest(request))) {
+  if (!(await isContentRequest(request))) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  if (!isSameOrigin(request) || !(await isAdminRequest(request))) {
+  if (!(await isContentRequest(request))) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {

@@ -1,4 +1,4 @@
-import { isAdminRequest, isSameOrigin } from "@/lib/admin-auth";
+import { isContentRequest, isAdminRequest, isSameOrigin } from "@/lib/admin-auth";
 import {
   createReleasePreview,
   deleteReleasePreview,
@@ -104,6 +104,7 @@ function previewFeatures(value: unknown): ReleasePreviewFeature[] {
 function previewPayload(body: Record<string, unknown>) {
   const status = body.status === "published" ? "published" : "draft";
   const version = typeof body.version === "string" ? body.version.trim().slice(0, 40) : "";
+  if (version.startsWith("__")) throw new PreviewValidationError("Invalid version");
   const structured = hasStructuredPreviewInput(body);
   const sourceField = (noteField: "note_zh" | "note_en" | "note_zh_tw" | "note_ja", legacyField: "body_zh" | "body_en" | "body_zh_tw" | "body_ja") =>
     structured && Object.hasOwn(body, noteField) ? noteField : legacyField;
@@ -143,7 +144,7 @@ function previewPayload(body: Record<string, unknown>) {
 }
 
 export async function GET(request: Request) {
-  if (!(await isAdminRequest(request))) {
+  if (!(await isContentRequest(request))) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
@@ -158,7 +159,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!isSameOrigin(request) || !(await isAdminRequest(request))) {
+  if (!(await isContentRequest(request))) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
@@ -175,7 +176,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  if (!isSameOrigin(request) || !(await isAdminRequest(request))) {
+  if (!(await isContentRequest(request))) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {

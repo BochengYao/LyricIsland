@@ -70,3 +70,27 @@ npm run test:esa-api
 ```
 
 详见 [官网后台与数据章程](../coordination/charters/02-web-admin-data.md) 与 [发布清单](../release/RELEASE_CHECKLIST.md)。
+
+## Codex 内容维护
+
+在 Windows 仓库根目录执行 `./website/scripts/content.ps1 previews`（自动读取当前用户的 DPAPI 凭据），其他环境执行 `node website/scripts/content.mjs previews` 读取线上内容。将资源名换成 `features` 或 `app-update` 可读取更新日志或应用更新弹窗。追加 UTF-8 JSON 文件路径即写入，脚本随后 GET 核对保存结果。写入超时或回读不一致时先查现状，避免重复创建。
+
+| /api/incentives/admin/ 下的资源 | 写入方式 |
+| --- | --- |
+| previews | 无 id 用 POST，工具默认 draft。有 id 用 PATCH，必须明确 status。只改状态可传 id 和 status。编辑正文须带完整版本、日期、备注和功能列表。 |
+| features | PUT，传完整的 content 或后台支持的 operation。可以覆盖现有内容，先读取并保留无关条目。 |
+| app-update | PUT，传完整的 update，注意 enabled 会影响客户端。 |
+
+预告草稿请求示例
+
+```json
+{"version":"v4.1.0","status":"draft","features":[{"id":"sync","title_zh":"歌词同步优化","title_en":"Improved lyric sync","stage":"development","progress":30}]}
+```
+
+仅在用户授权发布时使用 published 或修改公开内容。发布已有预告时沿用草稿 id。先核对草稿与用户意图，回读后检查公开展示。
+
+一次性配置时用安全随机数生成 32 字节，编码成 64 位小写十六进制字符串。客户端通过 LYRIC_HOVER_CONTENT_TOKEN 注入该字符串，服务端 CONTENT_TOKEN_SHA256 仅保存该字符串 UTF-8 字节的 SHA-256 小写十六进制摘要。Next 在运行时读取，ESA 在构建时注入，启用或撤销需重新构建部署。不要把令牌写入仓库、命令参数或聊天。ESA 默认使用构建脚本内的正式校验摘要。撤销时将环境变量设为空字符串或移除默认摘要后重新部署。Next 未配置摘要时关闭令牌入口，原管理员会话继续可用。无需数据迁移。
+
+这三个资源的 GET 和表中写入方法支持 Authorization Bearer 令牌，调用时不带 Cookie 或 Origin。令牌不授予预告 DELETE 或其他后台接口权限。更新日志整页替换和版本操作可能移除条目。
+
+ESA 支持用 Bearer 请求 POST previews 并带 X-Content-Probe: draft 测试存储。服务端仅操作本次随机生成的临时草稿，执行修改、回读、清理和复查。
